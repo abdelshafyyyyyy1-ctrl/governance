@@ -4,7 +4,6 @@
 <title>Governance Submissions</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--tx:#1a2230;--mu:#667085;--bd:#e2e5eb;--ac:#1f6feb;--soft:#e8f0fe;--ok:#12805c;--er:#c0392b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -148,8 +147,7 @@ textarea{width:100%;border:1.5px solid var(--bd);border-radius:12px;padding:11px
 <div id="dg" hidden><div class="dgc"><p id="dgm"></p><input id="dgi"><div><button class="btn s" id="dgn">Cancel</button><button class="btn" id="dgy">OK</button></div></div></div>
 
 <script>
-const SB_URL="https://tuhhijeqdvqouenhcnsj.supabase.co",SB_KEY="sb_publishable_5GMUagQf5va7hf7ovxIB8Q_e3-8XdMm";
-const sb=supabase.createClient(SB_URL,SB_KEY);
+const sb=null; /* local mode: no server, no login */
 const AP=["Contract (Last 4 Pages)","Acceptance Note","University Professor","National ID","Expectation Email (PDF)"];
 const RE=["Passport","Entry Stamp","Flight Ticket","Health Insurance","OPS Invitation","Communication 10 Days Before Arrival","Communication Within 24 Hours After Arrival"];
 const FI=["Mid-Duration Communication","Last-Week Communication","Exit Stamp","Completed Survey"];
@@ -176,79 +174,56 @@ function ask(msg,def,m){return new Promise(res=>{const g=$("#dg"),i=$("#dgi"),tx
   $("#dgy").onclick=()=>end(tx?i.value:true);$("#dgn").onclick=()=>end(tx?null:false)})}
 $("#dgi").addEventListener("keydown",e=>{if(e.key==="Enter")$("#dgy").click();if(e.key==="Escape")$("#dgn").click()});
 
-/* ---------- auth screen ---------- */
-function authUI(){
-  const T={in:["Sign in with your AIESEC email.","Sign in"],up:["Create your account with your AIESEC email. We’ll send a confirmation link.","Create account"],fg:["Enter your email and we’ll send you a reset link.","Send reset link"],rc:["Choose a new password.","Save new password"]}[mode];
-  $("#lgt").textContent=T[0];$("#lgo").textContent=T[1];
-  $("#fe1").hidden=mode==="rc";$("#fp1").hidden=mode==="fg";$("#fq1").hidden=!(mode==="up"||mode==="rc");
-  $("#lpl").textContent=mode==="rc"?"New password":"Password";$("#lp").autocomplete=mode==="in"?"current-password":"new-password";
-  $("#lsw").textContent=mode==="in"?"Create account":mode==="up"?"I already have an account":"Back to sign in";$("#lsw").hidden=mode==="rc";
-  $("#lfg").hidden=mode!=="in";$("#lm").textContent="";$("#lm").className="msg er";
-}
-function showAuth(m){mode=m||"in";$("#ld").hidden=true;$("#app").hidden=true;$("#lg").hidden=false;authUI()}
-$("#lsw").onclick=()=>{mode=mode==="in"?"up":"in";authUI()};
-$("#lfg").onclick=()=>{mode="fg";authUI()};
-["le","lp","lq"].forEach(i=>$("#"+i).addEventListener("keydown",e=>{if(e.key==="Enter")$("#lgo").click()}));
-function lmsg(t,ok){const m=$("#lm");m.textContent=t;m.className="msg "+(ok?"ok":"er")}
-$("#lgo").onclick=async()=>{
-  const em=$("#le").value.trim().toLowerCase(),pw=$("#lp").value,b=$("#lgo");b.disabled=true;lmsg("");
-  try{
-    if(mode==="rc"){if(pw.length<8)return lmsg("Use at least 8 characters.");if(pw!==$("#lq").value)return lmsg("Passwords don’t match.");
-      const{error}=await sb.auth.updateUser({password:pw});if(error)return lmsg(error.message);history.replaceState(null,"",location.pathname);recovering=false;$("#lp").value=$("#lq").value="";const{data}=await sb.auth.getSession();await boot(data.session,true);return}
-    if(!/^\S+@\S+\.\S+$/.test(em))return lmsg("Enter a valid email.");
-    const back=location.origin+location.pathname;
-    if(mode==="fg"){const{error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:back});return error?lmsg(error.message):lmsg("If this email has an account, a reset link is on its way.",true)}
-    if(mode==="up"){if(pw.length<8)return lmsg("Use at least 8 characters.");if(pw!==$("#lq").value)return lmsg("Passwords don’t match.");
-      const{data,error}=await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:back}});
-      if(error)return lmsg(/database error|not allowed/i.test(error.message)?"This email isn’t on the access list. Ask the admin to add it.":error.message);
-      if(data.session)return;return lmsg("Check your email and click the confirmation link, then sign in.",true)}
-    const{error}=await sb.auth.signInWithPassword({email:em,password:pw});
-    if(error)return lmsg(/confirm/i.test(error.message)?"Please confirm your email first (check your inbox).":"Wrong email or password.");
-  }catch(e){lmsg("Something went wrong, please try again.")}finally{b.disabled=false}
-};
-$("#so").onclick=async()=>{await sb.auth.signOut();me=null;admin=false;subs=[];showAuth("in")};
-sb.auth.onAuthStateChange((ev,s)=>{if(ev==="PASSWORD_RECOVERY"){recovering=true;showAuth("rc");return}if(ev==="SIGNED_OUT"){me=null;showAuth("in");return}if(s&&!recovering)setTimeout(()=>boot(s),0)});
-sb.auth.getSession().then(({data})=>{if(!data.session&&!me)showAuth("in")});
+/* ---------- local mode: no login, everything on this device ---------- */
+const DB_KEY="gov.local.v1";
+let DB={eps:[],subs:[],revm:{},audit:[]},DB_WARNED=false;
+function dbLoad(){try{const r=localStorage.getItem(DB_KEY);if(!r)return;const d=JSON.parse(r);DB.eps=d.eps||[];DB.subs=d.subs||[];DB.revm=d.revm||{};DB.audit=d.audit||[]}catch(e){}}
+function dbSave(){try{localStorage.setItem(DB_KEY,JSON.stringify(DB));return true}catch(e){if(!DB_WARNED){DB_WARNED=true;alert("This browser's local storage is full (about 5 MB). Delete a few submissions or use smaller files, then try again.")}return false}}
+function readFile(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)})}
+function showAuth(){}
 
-async function boot(s,force){
-  if(!s||booting||(me&&me.id===s.user.id&&!force))return;booting=true;
-  try{
-    const{data}=await sb.rpc("my_info"),row=data&&data[0];
-    if(!row){$("#ld").hidden=true;$("#app").hidden=true;$("#lg").hidden=false;mode="in";authUI();lmsg("This account isn’t on the access list anymore. Ask the admin.");await sb.auth.signOut();me=null;return}
-    me=s.user;admin=row.role==="admin";myName=row.name||"";
-    if(!$("#mn").value)$("#mn").value=myName;
-    $("#t2").hidden=!admin;$("#lg").hidden=true;$("#ld").hidden=true;$("#app").hidden=false;
-    await refresh();
-  }finally{booting=false}
+async function boot(){
+  $("#ld").hidden=true;$("#lg").hidden=true;$("#app").hidden=false;
+  me={id:"local"};admin=true;
+  const so=document.getElementById("so");if(so)so.remove();
+  const t2=document.getElementById("t2");if(t2)t2.hidden=false;
+  const al=document.getElementById("al");if(al){const c=al.closest(".card");if(c)c.remove()}
+  dbLoad();
+  await refresh();
 }
+
 
 /* ---------- data ---------- */
-async function refresh(){
-  if(!me)return;
-  const[e,s,r,b]=await Promise.all([sb.from("eps").select("*").order("name"),sb.from("submissions").select("*").order("ts",{ascending:false}),sb.from("reviews").select("*"),sb.rpc("get_points_board")]);
-  eps=(e.data||[]).map(x=>({name:x.name,fn:x.fn,ap:x.ap,ss:x.ss,se:x.se}));
-  revm={};(r.data||[]).forEach(x=>revm[x.submission_id]=x);
-  subs=(s.data||[]).map(x=>({...x,uid:x.user_id}));board=b.data||[];
-  if(admin){const a=await sb.from("audit").select("*").order("at");audit=a.data||[]}
-  build();await sign();fillEps();renderAll();
-}
 function build(){
   subs.forEach(s=>{const r=revm[s.id],stale=r&&s.upd&&s.upd>r.at;s.status=(!r||stale)?"pending":r.status;s.note=(r&&!stale&&r.status==="rejected")?(r.note||""):"";s.pts=0});
   const B={};subs.forEach(s=>(B[s.bid]=B[s.bid]||[]).push(s));const seen=new Set();
   Object.values(B).sort((a,b)=>a[0].ts.localeCompare(b[0].ts)).forEach(g=>{const f=g.slice().sort((a,b)=>a.n-b.n)[0],k=f.fn+"|"+f.stage+"|"+epk(f.ep);
     if(!seen.has(k)&&g.every(x=>x.status==="approved")){seen.add(k);f.pts=PTS}});
 }
-async function sign(){
-  const ps=[...new Set(subs.flatMap(s=>(s.files||[]).map(f=>f.path)))];urlOf={};
-  for(let i=0;i<ps.length;i+=200){const{data}=await sb.storage.from("docs").createSignedUrls(ps.slice(i,i+200),3600);(data||[]).forEach(x=>{if(x.signedUrl)urlOf[x.path]=x.signedUrl})}
+async function refresh(){
+  eps=(DB.eps||[]).map(x=>({name:x.name,fn:x.fn,ap:x.ap,ss:x.ss,se:x.se}));
+  subs=(DB.subs||[]).map(x=>Object.assign({},x,{uid:"local"}));
+  revm=DB.revm||{};
+  audit=(DB.audit||[]).slice();
+  urlOf={};
+  subs.forEach(s=>(s.files||[]).forEach(f=>{if(f.data)urlOf[f.path]=f.data}));
+  build();
+  board=pointsBoardLocal();
+  fillEps();renderAll();
 }
-async function logA(s,act,note){try{await sb.from("audit").insert({act,ep:s.ep,fn:s.fn,item:s.item||"",member:s.member,note:note||"",submission_id:s.id})}catch(e){}}
+function pointsBoardLocal(){
+  const m={};
+  subs.forEach(s=>{const k=epk(s.member);if(!m[k])m[k]={member:s.member,member_key:k,points:0,submissions:0};if(s.pts){m[k].points+=s.pts;m[k].submissions++}});
+  return Object.values(m).sort((a,b)=>b.points-a.points);
+}
+function logA(s,act,note){DB.audit.push({act:act,ep:(s&&s.ep)||"",fn:(s&&s.fn)||"",item:(s&&s.item)||"",member:(s&&s.member)||"",note:note||"",at:new Date().toISOString()});dbSave()}
 async function review(ids,k){let note="";
   if(k==="r"){note=await ask("Reason for rejection (the member will see it):","","input");if(note===null)return}
   const at=new Date().toISOString();
-  for(const id of ids){await sb.from("reviews").upsert({submission_id:id,status:k==="a"?"approved":"rejected",note:note||"",at});const s=subs.find(x=>x.id===id);if(s)await logA(s,k==="a"?"approved":"rejected",note)}
-  await refresh()}
-async function patch(list,fields){const{error}=await sb.from("submissions").update(fields).in("id",list.map(s=>s.id));if(error)throw error;await refresh()}
+  ids.forEach(id=>{DB.revm[id]={submission_id:id,status:k==="a"?"approved":"rejected",note:note||"",at:at};const s=DB.subs.find(x=>x.id===id);logA(s,k==="a"?"approved":"rejected",note)});
+  dbSave();await refresh()}
+async function patch(list,fields){list.forEach(s=>{const t=DB.subs.find(x=>x.id===s.id);if(t)Object.assign(t,fields)});dbSave();await refresh()}
+
 
 /* ---------- member side ---------- */
 $("#fn").innerHTML=opts(FN);$("#st").innerHTML=opts(STG);
@@ -272,17 +247,18 @@ $("#go").onclick=async()=>{
       if(file.size>20*1024*1024)return say("“"+L[i]+"”: a file is larger than 20 MB.")}}
   const b=$("#go");b.disabled=true;
   try{
-    const bid=crypto.randomUUID(),rows=[];
-    for(let i=0;i<L.length;i++){say("Uploading "+(i+1)+" of "+L.length+"…",true);const files=[];
-      for(const file of ins[i].files){const path=me.id+"/"+rid()+rid()+"-"+clean(file.name),{error}=await sb.storage.from("docs").upload(path,file,{contentType:file.type});if(error)throw error;files.push({name:file.name,path})}
-      rows.push({bid,n:i,member:f.member,fn:f.fn,ep:f.ep,stage:f.stage,item:L[i],files})}
-    const{error}=await sb.from("submissions").insert(rows);if(error)throw error;
-    ins.forEach(x=>x.value="");say("Submitted! You’ll get "+PTS+" points once the admin approves all "+L.length+" documents.",true);await refresh();
+    const bid="b"+rid()+rid(),rows=[],ts=new Date().toISOString();
+    for(let i=0;i<L.length;i++){say("Saving "+(i+1)+" of "+L.length+"…",true);const files=[];
+      for(const file of ins[i].files){files.push({name:file.name,path:rid()+rid()+"-"+clean(file.name),data:await readFile(file)})}
+      rows.push({id:"s"+rid()+rid()+i,bid:bid,n:i,member:f.member,fn:f.fn,ep:f.ep,stage:f.stage,item:L[i],files:files,ts:ts})}
+    DB.subs=DB.subs.concat(rows);
+    if(!dbSave()){DB.subs=DB.subs.slice(0,DB.subs.length-rows.length);throw new Error("not enough local storage space")}
+    ins.forEach(x=>x.value="");say("Submitted! You’ll get "+PTS+" points once all "+L.length+" documents are approved.",true);await refresh();
   }catch(e){say("Something went wrong: "+((e&&e.message)||"please try again."))}
   b.disabled=false;
 };
 $("#rp").onchange=async e=>{const fs=[...e.target.files];if(!fs.length||!fixId)return;
-  try{const files=[];for(const file of fs){const path=(subs.find(x=>x.id===fixId)||{}).user_id+"/"+rid()+rid()+"-"+clean(file.name),{error}=await sb.storage.from("docs").upload(path,file,{contentType:file.type});if(error)throw error;files.push({name:file.name,path})}
+  try{const files=[];for(const file of fs){files.push({name:file.name,path:rid()+rid()+"-"+clean(file.name),data:await readFile(file)})}
     const s=subs.find(x=>x.id===fixId);await patch([s],{files,upd:new Date().toISOString()})}catch(x){await ask("Couldn’t replace the files: "+((x&&x.message)||"try again."),"","info")}
   e.target.value="";fixId=null};
 const stat=s=>s.status==="approved"?'<span class="ok">✓ Approved</span>':s.status==="rejected"?'<span class="er">✕ Rejected</span>':'<span class="mu">⏳ Pending</span>';
@@ -399,15 +375,9 @@ FL.forEach(i=>{$("#"+i).oninput=$("#"+i).onchange=renderAdmin});
 $("#rs").onclick=()=>{FL.forEach(i=>$("#"+i).value="");renderAdmin()};
 
 let allowed=[];
-async function loadAllowed(force){const{data}=await sb.from("allowed_emails").select("*").order("email");allowed=data||[];const t=$("#al");
-  if(force||document.activeElement!==t)t.value=allowed.map(x=>x.email+(x.name||x.role==="admin"?", "+(x.name||""):"")+(x.role==="admin"?", admin":"")).join("\n")}
-$("#als").onclick=async()=>{const m=$("#alm");m.textContent="";
-  try{const seen=new Map();for(const ln of $("#al").value.split("\n")){const p=ln.split(",").map(x=>x.trim()),em=(p[0]||"").toLowerCase();if(!/^\S+@\S+\.\S+$/.test(em))continue;seen.set(em,{email:em,name:p[1]||"",role:/^admin$/i.test(p[2]||"")?"admin":"member"})}
-    const self=(me.email||"").toLowerCase();seen.set(self,{...(seen.get(self)||{name:myName}),email:self,role:"admin"});
-    const rows=[...seen.values()],{error}=await sb.from("allowed_emails").upsert(rows);if(error)throw error;
-    const gone=allowed.filter(a=>!seen.has(a.email)).map(a=>a.email);
-    if(gone.length){const{error:e2}=await sb.from("allowed_emails").delete().in("email",gone);if(e2)throw e2}
-    m.textContent="Saved "+rows.length+" emails.";await loadAllowed(true)}catch(e){m.textContent="Couldn’t save: "+((e&&e.message)||"try again.")}};
+async function loadAllowed(){}
+$("#als").onclick=()=>{};
+
 
 /* ---------- navigation & clicks ---------- */
 $("#t1").onclick=()=>tab(1);$("#t3").onclick=()=>tab(3);$("#t2").onclick=()=>tab(2);
@@ -421,7 +391,7 @@ document.addEventListener("click",async e=>{
   try{
     if(d.v){$("#ovb").innerHTML=(d.p?'<iframe src="'+esc(d.v)+'"></iframe>':'<img src="'+esc(d.v)+'" alt="">')+'<button class="fb" id="dlb" data-v="'+esc(d.v)+'" data-n="'+esc(d.n||"file")+'">Download</button><span id="dlm" style="color:#fff"></span>';$("#ov").hidden=false}
     else if(d.rv)await review([d.id],d.rv);
-    else if(d.del){if(await ask("Delete this document submission?","","confirm")){const s=subs.find(x=>x.id===d.del);if(s){await logA(s,"deleted");const{error}=await sb.from("submissions").delete().eq("id",s.id);if(error)throw error;await refresh()}}}
+    else if(d.del){if(await ask("Delete this document submission?","","confirm")){const s=subs.find(x=>x.id===d.del);if(s){await logA(s,"deleted");DB.subs=DB.subs.filter(x=>x.id!==s.id);delete DB.revm[s.id];dbSave();await refresh()}}}
     else if(d.fix){fixId=d.fix;$("#rp").click()}
     else if(d.act)await act(d.act);
     else if(d.rm){const i=d.rm.lastIndexOf("|");await copyText(reminder(d.rm.slice(0,i),d.rm.slice(i+1)))}
@@ -432,5 +402,6 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me)refresh()});
 setInterval(()=>{if(me&&!document.hidden)refresh()},90000);
+boot();
 
 </script></body></html>
