@@ -292,6 +292,46 @@ td b{color:var(--tx);font-weight:620}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
 }
+
+/* ---------- motion (kept cheap: transforms and opacity only) ---------- */
+@keyframes zRise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@keyframes zFlash{0%,100%{background:transparent}18%{background:rgba(255,107,107,.11)}}
+@media (prefers-reduced-motion: no-preference){
+  .rv{animation:zRise .46s var(--ease) both;animation-delay:calc(var(--i,0) * 52ms)}
+  .flash{animation:zFlash 1.15s var(--ease)}
+}
+.btn{transition:background .16s var(--ease),border-color .16s var(--ease),color .16s var(--ease),transform .09s var(--ease),box-shadow .16s var(--ease)}
+.btn:active:not(:disabled){transform:translateY(1px) scale(.992)}
+.btn.pri{position:relative;overflow:hidden}
+.btn.pri::after{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.02));
+  transition:opacity .18s var(--ease);
+}
+.btn.pri:hover::after{opacity:1}
+.chip{transition:background .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .09s var(--ease)}
+.chip:active{transform:translateY(1px) scale(.985)}
+.filebtn,.mark-btn{transition:background .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .09s var(--ease)}
+.filebtn:active,.mark-btn:active{transform:translateY(1px)}
+
+/* ---------- member notice ---------- */
+.notice{
+  display:grid;gap:11px;padding:14px 16px;border-radius:var(--r);margin-bottom:14px;
+  background:linear-gradient(180deg,rgba(255,107,107,.10),rgba(255,107,107,.045));
+  border:1px solid rgba(255,107,107,.30);
+}
+.notice .nh{display:flex;align-items:center;gap:10px}
+.notice .nh b{font-size:13px;font-weight:650;letter-spacing:.01em}
+.notice .nx{margin-left:auto;color:var(--mu);font-size:17px;line-height:1;padding:0 3px;border-radius:6px}
+.notice .nx:hover{color:var(--tx);background:rgba(255,255,255,.06)}
+.notice ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.notice li{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;min-width:0}
+.notice li .ln{display:flex;align-items:baseline;gap:8px;min-width:0}
+.notice li .nm{color:var(--tx);font-weight:600;font-size:14px;white-space:nowrap}
+.notice li .st{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);font-weight:700;white-space:nowrap}
+.notice li .nt{color:var(--bad);font-size:12.5px;min-width:0;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+.notice li .fix{flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -671,6 +711,61 @@ let route = "member";
 let busy = false;
 let isAdminUser = false;
 
+/* ---------- notice for a document the admin marked wrong ---------- */
+let revealNext = false;
+let revealNow = false;
+const DISMISS_KEY = "zabt.dismissed";
+
+function dismissedMap(){
+  try{ return JSON.parse(localStorage.getItem(DISMISS_KEY) || "{}") || {}; }catch(e){ return {}; }
+}
+function dismissKey(k){
+  try{ const m = dismissedMap(); m[k] = 1; localStorage.setItem(DISMISS_KEY, JSON.stringify(m)); }catch(e){}
+}
+function wrongDocs(){
+  const out = [], seen = {};
+  (mySubs || []).forEach(r=>(r.docs||[]).forEach(d=>{
+    if (d.verdict !== "wrong") return;
+    const k = [r.fn, r.stage, d.name, d.note||""].join("|");
+    if (seen[k]) return; seen[k] = 1;
+    out.push({ key:k, fn:r.fn, stage:r.stage, name:d.name, note:d.note||"" });
+  }));
+  const dm = dismissedMap();
+  return out.filter(o=>!dm[o.key]);
+}
+function viewNotices(){
+  const items = wrongDocs();
+  if (!items.length) return "";
+  const head = items.length === 1 ? "1 document was marked wrong" : items.length + " documents were marked wrong";
+  return '<section class="notice" id="notices">'+
+    '<div class="nh"><b>'+head+'</b>'+
+      '<button class="nx" data-notice-x="all" aria-label="Dismiss">\u00d7</button></div>'+
+    '<ul>'+items.map(o=>
+      '<li><div class="ln"><span class="nm">'+esc(o.name)+'</span>'+
+        '<span class="st">'+esc(o.fn)+" \u00b7 "+esc(stageLabel(o.stage))+'</span>'+
+        (o.note ? '<span class="nt" title="'+esc(o.note)+'">'+esc(o.note)+'</span>' : "")+'</div>'+
+        '<button class="btn sm fix" data-fix="'+esc(o.fn+"|"+o.stage+"|"+o.name)+'">Replace</button>'+
+      '</li>').join("")+'</ul></section>';
+}
+
+/* ---------- one-off text settle, used once after a submit ---------- */
+function shuffleText(el, finalText, ms){
+  if (!el) return;
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce){ el.textContent = finalText; return; }
+  const glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=/";
+  const dur = ms || 520, t0 = performance.now();
+  (function tick(){
+    const p = Math.min(1, (performance.now() - t0) / dur);
+    const keep = Math.floor(p * finalText.length);
+    let s = finalText.slice(0, keep);
+    for (let i = keep; i < finalText.length; i++)
+      s += finalText.charAt(i) === " " ? " " : glyphs.charAt(Math.random() * glyphs.length | 0);
+    el.textContent = s;
+    if (p < 1) requestAnimationFrame(tick); else el.textContent = finalText;
+  })();
+}
+
 function loadLocal(){
   try{
     const t = localStorage.getItem("zabt.theme"); if (t) S.theme = t;
@@ -690,7 +785,7 @@ function adminNoteFor(name){
   return (r.docs||[]).filter(d=>d.name===name)[0] || null;
 }
 
-function memberRow(name){
+function memberRow(name, i){
   const rec = recOf(name);
   const msg = "";
   const files = (rec.files||[]).map((f,i)=>
@@ -700,12 +795,12 @@ function memberRow(name){
   const revLine = (rev && rev.verdict === "wrong")
     ? '<div class="msg" style="color:var(--bad)">Admin: '+(rev.note ? esc(rev.note) : "send this one again")+"</div>"
     : "";
-  return '<div class="row">'+
+  return '<div class="row'+(revealNow ? " rv" : "")+'"'+(revealNow ? ' style="--i:'+i+'"' : "")+'>'+
     '<div><div class="nm">'+esc(name)+'</div>'+revLine+
       (files?'<div class="files">'+files+"</div>":"")+
     "</div>"+
     '<div class="ctl">'+
-      '<label class="filebtn">+ File<input type="file" hidden multiple data-addfile="'+esc(name)+'"></label>'+
+      '<label class="filebtn">'+(rev && rev.verdict === "wrong" ? "Replace" : "+ File")+'<input type="file" hidden multiple data-addfile="'+esc(name)+'"></label>'+
     "</div>"+
   "</div>";
 }
@@ -740,7 +835,8 @@ function viewAuth(){
 function viewMember(){
   if (!(admin && admin.access_token)) return viewAuth();
   const canList = !!(draft.fn && draft.stage);
-  let h = "";
+  revealNow = revealNext; revealNext = false;
+  let h = viewNotices();
 
   if (!CONFIGURED){
     h += '<section class="card pad" style="margin-bottom:16px;border-color:color-mix(in srgb,var(--warn) 45%,var(--line))">'+
@@ -769,7 +865,7 @@ function viewMember(){
         '<div class="eyebrow">'+esc(draft.fn)+" · "+esc(stageLabel(draft.stage))+"</div>"+
         '<div class="meter" style="margin-left:auto;width:150px"><div class="bar"><i data-w="'+(list.length?Math.round(ready/list.length*100):0)+'%"></i></div><span class="lbl">'+ready+" / "+list.length+" files</span></div>"+
       "</div>"+
-      '<div id="dlist">'+list.map(memberRow).join("")+"</div>"+
+      '<div id="dlist">'+list.map((n,i)=>memberRow(n,i)).join("")+"</div>"+
       '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;align-items:center">'+
         '<button class="btn pri" id="submitbtn"'+(busy?" disabled":"")+">"+(busy?'<span class="spin"></span> Submitting…':"Submit to admin")+"</button>"+
         '<span class="hint" id="substat" style="margin:0"></span>'+
@@ -811,7 +907,7 @@ function mySubmissionsCard(){
           const files = (r.docs||[]).reduce((a,d)=>a+((d.files||[]).length),0);
           const chips = (r.docs||[]).reduce((a,d)=>a.concat(d.files||[]),[]).slice(0,6)
             .map(f=>'<a class="fchip" data-signed="'+esc(f.path)+'" href="#" target="_blank" rel="noopener"><span>'+esc(f.name)+"</span></a>").join("");
-          return '<div class="person">'+
+          return '<div class="person" data-row="'+esc(r.fn+"|"+r.stage)+'">'+
             '<div><div class="pn">'+esc(r.fn)+' · '+esc(stageLabel(r.stage))+" "+statusBadge(r.status)+"</div>"+
             '<div class="pm"><span>'+nDocs(r)+" marked</span>"+(files?'<span>· '+nFiles(files)+"</span>":"")+
             "</div>"+
@@ -819,7 +915,9 @@ function mySubmissionsCard(){
             (r.comment ? '<div class="msg" style="color:var(--tx2);margin-top:8px;font-size:13px">Admin note: '+esc(r.comment)+"</div>" : "")+
             (chips?'<div class="files" style="margin-top:8px">'+chips+"</div>":"")+
             "</div>"+
-            '<div class="pp"><button class="btn sm" data-open="'+esc(r.fn)+'|'+esc(r.stage)+'">'+(r.status==="wrong"?"Fix it":"Open")+"</button></div>"+
+            '<div class="pp">'+(r.status==="wrong"
+              ? '<button class="btn sm" data-fix="'+esc(r.fn+"|"+r.stage+"|"+(((r.docs||[]).filter(d=>d.verdict==="wrong")[0]||{}).name||""))+'">Fix it</button>'
+              : '<button class="btn sm" data-open="'+esc(r.fn)+'|'+esc(r.stage)+'">Open</button>')+"</div>"+
           "</div>";
         }).join("")+"</section>"
       : '<section class="card empty">Nothing sent yet.</section>');
@@ -870,6 +968,8 @@ async function doSubmit(){
     draft.docs = {};
     await loadMine();
     busy = false; render();
+    const fresh = document.querySelector('[data-row="'+draft.fn+"|"+draft.stage+'"] .badge');
+    shuffleText(fresh, "Waiting for review", 520);
     toast("Submitted. You will see the verdict here.");
     if (complete) setTimeout(()=>celebrate(displayName()), 500);
   }catch(e){
@@ -1315,9 +1415,30 @@ document.addEventListener("click", async e=>{
   const t = e.target;
 
   const fn = t.closest("[data-fn]");
-  if (fn){ draft.fn = fn.dataset.fn; draft.docs = {}; render(); return; }
+  if (fn){ draft.fn = fn.dataset.fn; draft.docs = {}; revealNext = true; render(); return; }
   const st = t.closest("[data-stage]");
-  if (st){ draft.stage = st.dataset.stage; draft.docs = {}; render(); return; }
+  if (st){ draft.stage = st.dataset.stage; draft.docs = {}; revealNext = true; render(); return; }
+
+  const nx = t.closest("[data-notice-x]");
+  if (nx){ wrongDocs().forEach(o=>dismissKey(o.key)); render(); return; }
+
+  const fix = t.closest("[data-fix]");
+  if (fix){
+    const p = fix.dataset.fix.split("|");
+    openExisting(p[0], p[1]);
+    const rows = Array.prototype.slice.call(document.querySelectorAll("#dlist .row"));
+    const row = rows.filter(r=>{
+      const nm = r.querySelector(".nm");
+      return nm && nm.textContent.trim() === p[2];
+    })[0];
+    if (row){
+      row.classList.add("flash");
+      row.scrollIntoView({block:"center"});
+      const inp = row.querySelector('input[type="file"]');
+      if (inp) inp.click();
+    }
+    return;
+  }
 
   const rm = t.closest("[data-rmfile]");
   if (rm){
@@ -1521,6 +1642,7 @@ async function boot(){
   loadLocal();
   loadSessions();
   parseRoute();
+  revealNext = true;
   if (admin && admin.access_token){
     try{ isAdminUser = !!(await rpc("is_admin")); }catch(e){ isAdminUser = false; }
   }
