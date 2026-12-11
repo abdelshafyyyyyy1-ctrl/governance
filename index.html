@@ -1287,6 +1287,7 @@ async function signOut(){
   try{ if (admin && admin.access_token) await http("/auth/v1/logout", { method:"POST", token:admin.access_token }); }catch(e){}
   saveAdmin(null);
   isAdminUser = false;
+  adminListState = "idle"; adminListReady = false; adminEmails = []; adminListErr = "";
   mySubs = [];
   draft.fn = ""; draft.stage = ""; draft.docs = {};
 }
@@ -1297,6 +1298,7 @@ async function afterSignIn(){
   draft.fn = ""; draft.stage = ""; draft.docs = {};
   if (isAdminUser){
     if (location.hash !== "#admin") location.hash = "admin";
+    await loadAdminList();
     await loadAdmin();
   } else {
     if (location.hash === "#admin") location.hash = "";
@@ -1390,17 +1392,25 @@ let popChip = "";
 let myLoading = false;
 const DISMISS_KEY = "zabt.dismissed";
 
+/* Dismissals belong to one account on this device, never to the browser as a
+   whole: a notice one member put away must not hide another member's notice. */
+function dismissStore(){
+  return DISMISS_KEY + "." + String((admin && (admin.uid || admin.email)) || "anon");
+}
 function dismissedMap(){
-  try{ return JSON.parse(localStorage.getItem(DISMISS_KEY) || "{}") || {}; }catch(e){ return {}; }
+  try{ return JSON.parse(localStorage.getItem(dismissStore()) || "{}") || {}; }catch(e){ return {}; }
 }
 function dismissKey(k){
-  try{ const m = dismissedMap(); m[k] = 1; localStorage.setItem(DISMISS_KEY, JSON.stringify(m)); }catch(e){}
+  try{ const m = dismissedMap(); m[k] = 1; localStorage.setItem(dismissStore(), JSON.stringify(m)); }catch(e){}
 }
 function wrongDocs(){
   const out = [], seen = {};
   (mySubs || []).forEach(r=>(r.docs||[]).forEach(d=>{
     if (d.verdict !== "wrong") return;
-    const k = [r.fn, r.stage, d.name, d.note||""].join("|");
+    /* The review itself is part of the key. A fresh verdict on the same
+       document, even with the same note, is a new notice - otherwise one
+       dismissal would hide every later review of that document for good. */
+    const k = [r.fn, r.stage, d.name, d.note||"", r.reviewed_at||""].join("|");
     if (seen[k]) return; seen[k] = 1;
     out.push({ key:k, fn:r.fn, stage:r.stage, name:d.name, note:d.note||"" });
   }));
@@ -1952,31 +1962,59 @@ async function loadAdmin(){
 /* ---------- the admin list (only an admin can read or change it) ---------- */
 let adminEmails = [];
 let adminListReady = false;
+let adminListState = "idle";   /* idle | loading | ready | error */
+let adminListErr = "";
 
+/* One loader, used by every path that can put an admin on screen. It keeps
+   the three outcomes apart: rows, zero rows, and a call that failed. A failed
+   call says so with the real message; it never pretends the list is missing. */
 async function loadAdminList(){
-  adminEmails = []; adminListReady = false;
-  if (!isAdminUser) return;
+  adminEmails = [];
+  adminListReady = false;
+  if (!isAdminUser){ adminListState = "idle"; return; }
+  adminListState = "loading"; adminListErr = "";
   try{
     const r = await rpc("admin_list");
-    adminEmails = (r || []).map(x=>x.email || x).filter(Boolean);
+    adminEmails = (r || []).map(x => (x && x.email) || x).filter(Boolean);
+    adminListState = "ready";
     adminListReady = true;
   }catch(e){
-    adminListReady = false;
+    adminListState = "error";
+    adminListErr = String((e && e.message) || "The request failed.");
   }
+  try{ render(); }catch(err){}
+}
+
+/* If a view is drawn before the list was ever asked for, ask for it once. */
+function adminListKick(){
+  if (!isAdminUser) return;
+  if (adminListState === "loading" || adminListState === "ready") return;
+  setTimeout(loadAdminList, 0);
 }
 
 function adminsPanel(){
   if (!isAdminUser) return "";
-  const stat = $("#admstat");
-  if (!adminListReady){
-    return '<section class="card pad admins" style="margin-top:16px">'+
+  const open = '<section class="card pad admins" style="margin-top:16px">';
+  if (adminListState === "error"){
+    return open+
       '<h2 style="font-size:15px">Admins</h2>'+
-      '<p class="hint" style="margin-top:8px">Not set up yet. Run the admins SQL once, then reload this page.</p>'+
+      '<p class="formmsg warn" style="margin-top:10px">'+icon("alert")+
+        '<span>The admin list did not load. '+esc(adminListErr)+'</span></p>'+
+      '<button class="btn sm" data-admretry style="margin-top:10px">Try again</button>'+
     "</section>";
   }
-  return '<section class="card pad admins" style="margin-top:16px">'+
-    '<h2 style="font-size:15px">Admins <span style="color:var(--mu);font-weight:400">· '+adminEmails.length+'</span></h2>'+
-    '<p class="hint" style="margin-top:8px">Only these accounts can review submissions.</p>'+
+  if (adminListState !== "ready"){
+    adminListKick();
+    return open+
+      '<h2 style="font-size:15px">Admins</h2>'+
+      '<p class="hint" style="margin-top:8px">Loading the admin list\u2026</p>'+
+    "</section>";
+  }
+  return open+
+    '<h2 style="font-size:15px">Admins <span style="color:var(--mu);font-weight:400">\u00b7 '+adminEmails.length+'</span></h2>'+
+    '<p class="hint" style="margin-top:8px">'+(adminEmails.length
+      ? "Only these accounts can review submissions."
+      : "No admins listed yet. Add the first one below.")+'</p>'+
     '<div class="who">'+adminEmails.map(e=>
       '<span class="fchip"><span title="'+esc(e)+'">'+esc(e)+'</span>'+
         '<button data-admrm="'+esc(e)+'" aria-label="Remove this admin">\u00d7</button></span>').join("")+'</div>'+
@@ -2051,6 +2089,8 @@ async function reviewModal(id){
   el.innerHTML = '<div class="sheet wide"><h3>'+esc(row.member_name)+" · "+esc(row.fn)+" · "+esc(stageLabel(row.stage))+"</h3>"+
     '<div class="body"><span id="rbadge">'+statusBadge(deriveStatus(docs))+'</span>'+
       ' <span style="color:var(--mu)">'+esc(row.member_email||"")+'</span></div>'+
+    (row.owner_id ? "" : '<p class="formmsg warn" style="margin-top:10px">'+icon("alert")+
+      '<span>This submission is not linked to a member account, so no one sees a notice for it. Ask them to send it again from their own account.</span></p>')+
     '<div id="doclist">'+docs.map(d=>{
       const files = (d.files||[]).map((f,i)=>'<a class="fchip" data-signed="'+esc(f.path)+'" href="#" target="_blank" rel="noopener" style="text-decoration:none"><span>'+esc(f.name)+"</span></a>").join("");
       const note = d.note || "";
@@ -2089,9 +2129,14 @@ async function reviewModal(id){
     if (badge) badge.innerHTML = statusBadge(status);
     $("#rstat",el).textContent = "Saving…";
     try{
-      await restPatch("submissions?id=eq."+encodeURIComponent(row.id), {
+      const saved = await restPatch("submissions?id=eq."+encodeURIComponent(row.id), {
         docs, status, comment, reviewed_at:new Date().toISOString()
       });
+      /* A refused update comes back as an empty list, not an error. Never say
+         "Saved." for a write the server did not keep. */
+      if (!Array.isArray(saved) || saved.length === 0){
+        throw new Error("the server did not keep this change");
+      }
       row.docs = docs; row.status = status; row.comment = comment;
       $("#rstat",el).textContent = "Saved.";
       if (!quiet) toast(status==="correct" ? "Saved. Every document is correct." : status==="wrong" ? "Saved. The member sees what is wrong." : "Saved. Still waiting on some documents.");
@@ -2415,6 +2460,7 @@ document.addEventListener("click", async e=>{
 
   if (t.closest("#submitbtn")){ doSubmit(); return; }
 
+  if (t.closest("[data-admretry]")){ loadAdminList(); return; }
   if (t.closest("#admadd")){ adminAdd(); return; }
   const admrm = t.closest("[data-admrm]");
   if (admrm){ adminRemove(admrm.dataset.admrm); return; }
