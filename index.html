@@ -1,104 +1,649 @@
-# Aegis · Audit Desk
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Aegis · Audit Desk</title>
+<style>
+:root{
+  --bg:#07080B; --surf:#101319; --surf2:#161A22; --surf3:#1D222C;
+  --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.16);
+  --tx:#EDF0F6; --tx2:#B9C0CE; --mu:#7E8798; --mu2:#5C6474;
+  --ac:#6B8CFF; --ac2:#9FB4FF; --acInk:#0A1024;
+  --ok:#3DD68C; --warn:#F5B544; --bad:#FF6B6B;
+  --grid:rgba(255,255,255,.035);
+  --r:18px; --r2:12px;
+  --sh:0 1px 0 rgba(255,255,255,.04) inset, 0 18px 40px -24px rgba(0,0,0,.9);
+  --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg:#F4F6FA; --surf:#FFFFFF; --surf2:#F7F9FC; --surf3:#EDF1F7;
+  --line:rgba(9,14,30,.10); --line2:rgba(9,14,30,.18);
+  --tx:#0A0F1E; --tx2:#2B3446; --mu:#5D6779; --mu2:#828C9E;
+  --ac:#2B4BE0; --ac2:#1B32A8; --acInk:#FFFFFF;
+  --ok:#0F9D63; --warn:#B26B00; --bad:#D3363B;
+  --grid:rgba(9,14,30,.035);
+  --sh:0 1px 0 rgba(255,255,255,.9) inset, 0 14px 34px -26px rgba(10,20,50,.5);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--tx);font:400 15px/1.55 var(--sans);
+  -webkit-font-smoothing:antialiased;min-height:100dvh;
+  background-image:radial-gradient(900px 460px at 88% -12%,color-mix(in srgb,var(--ac) 16%,transparent),transparent 70%),
+    linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:auto,44px 44px,44px 44px;background-position:0 0,-1px -1px,-1px -1px;
+}
+::selection{background:color-mix(in srgb,var(--ac) 40%,transparent)}
+h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.02em;line-height:1.15}
+p{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:6px}
 
-One file, no login, no server. Type a name, pick the function, pick the stage,
-and you get that stage's document list with the date checks already applied.
+header.top{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg) 84%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.topin{max-width:940px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:10px}
+@media(min-width:760px){.topin{padding:14px 28px}}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.mark{width:30px;height:30px;flex:0 0 auto;border-radius:9px;background:linear-gradient(150deg,var(--ac),color-mix(in srgb,var(--ac) 40%,#000));display:grid;place-items:center;box-shadow:0 0 0 1px var(--line2) inset}
+.mark svg{width:17px;height:17px}
+.brand b{font-size:15px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;display:block;line-height:1.1}
+.brand i{display:block;font-style:normal;font-size:11.5px;color:var(--mu);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.spacer{flex:1 1 auto}
+.iconbtn{width:36px;height:36px;border-radius:10px;border:1px solid var(--line2);display:grid;place-items:center;background:var(--surf);color:var(--tx2);flex:0 0 auto}
+.iconbtn:hover{color:var(--tx);border-color:var(--ac)}
+.iconbtn svg{width:17px;height:17px}
 
----
+.wrap{max-width:940px;margin:0 auto;padding:20px 16px 80px}
+@media(min-width:760px){.wrap{padding:28px 28px 100px}}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.pad{padding:18px}
+@media(min-width:760px){.pad{padding:22px}}
+.eyebrow{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu);font-weight:700}
+.lead{color:var(--mu);font-size:13.5px;margin-top:6px}
+.hr{height:1px;background:var(--line);border:0;margin:18px 0}
 
-## Open it
+.field{display:grid;gap:6px}
+.field label{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--mu);font-weight:700}
+input[type=text],input[type=date]{
+  width:100%;background:var(--surf2);border:1px solid var(--line);border-radius:10px;
+  padding:11px 13px;font-size:15px;color:var(--tx);transition:border-color .15s
+}
+input:hover{border-color:var(--line2)}
+input:focus{border-color:var(--ac);outline:none}
+input::placeholder{color:var(--mu2)}
+input[type=date]{font-variant-numeric:tabular-nums;padding:9px 11px;font-size:13.5px}
 
-Double-click `index.html`. That is the whole install. It works from a file path,
-offline, on a phone or a laptop.
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line2);border-radius:99px;padding:8px 15px;font-size:13.5px;font-weight:600;color:var(--tx2);background:var(--surf2);transition:.14s}
+.chip:hover{border-color:var(--ac);color:var(--tx)}
+.chip[aria-pressed="true"]{background:var(--ac);border-color:var(--ac);color:var(--acInk)}
 
-Everything you enter is saved in this browser on this device. Nothing is
-uploaded and there is no account.
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;background:var(--surf);color:var(--tx);transition:.15s}
+.btn:hover{border-color:var(--ac)}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:var(--acInk)}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.sm{padding:7px 12px;font-size:12.5px;border-radius:9px}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
 
-**Export a copy from Data at the end of a session.** Data has Export JSON (full
-backup, restores everything), Export CSV (one row per document per person) and
-Import JSON. Clearing site data deletes everything, so keep a JSON somewhere.
+/* document rows */
+.docs{margin-top:4px}
+.row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .nm{font-size:14px;font-weight:550;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row .msg{font-size:12px;margin-top:2px}
+.row .msg.ok{color:var(--ok)} .row .msg.late{color:var(--warn)} .row .msg.mu{color:var(--mu)}
+.row .ctl{display:flex;align-items:center;gap:8px}
+.row .ctl input[type=date]{width:150px}
+.mark-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:9px;padding:7px 12px;font-size:12.5px;font-weight:650;color:var(--mu);white-space:nowrap}
+.mark-btn:hover{color:var(--tx);border-color:var(--ac)}
+.mark-btn.on{background:color-mix(in srgb,var(--ok) 16%,transparent);border-color:color-mix(in srgb,var(--ok) 50%,transparent);color:var(--ok)}
+.mark-btn.on.late{background:color-mix(in srgb,var(--warn) 16%,transparent);border-color:color-mix(in srgb,var(--warn) 50%,transparent);color:var(--warn)}
+@media(max-width:560px){
+  .row{grid-template-columns:1fr}
+  .row .ctl{justify-content:space-between}
+  .row .ctl input[type=date]{flex:1;width:auto}
+}
 
----
+/* people */
+.person{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);text-align:left;width:100%}
+.person:last-child{border-bottom:0}
+.person:hover{background:var(--surf2)}
+.person .pn{font-size:15px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.person .pm{font-size:12px;color:var(--mu);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.person .pp{text-align:right;font-variant-numeric:tabular-nums;font-size:13px;color:var(--tx2);white-space:nowrap}
+.person .pp small{display:block;font-size:11px;color:var(--mu);margin-top:2px}
+.tag{font-size:10px;letter-spacing:.08em;text-transform:uppercase;font-weight:750;padding:3px 7px;border-radius:5px;border:1px solid var(--line2);color:var(--tx2);white-space:nowrap}
+.tag.on{color:var(--ac2);border-color:color-mix(in srgb,var(--ac) 45%,transparent);background:color-mix(in srgb,var(--ac) 12%,transparent)}
+.badge{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:99px;white-space:nowrap}
+.badge.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.badge.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.badge.mu{color:var(--mu);background:var(--surf3)}
 
-## Put it on GitHub Pages
+/* stage blocks in a person */
+.stageblk{border:1px solid var(--line);border-radius:var(--r2);margin-bottom:10px;overflow:hidden;background:var(--surf)}
+.stageblk .sh{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--surf2);border-bottom:1px solid var(--line)}
+.stageblk .sh h3{font-size:12px;letter-spacing:.11em;text-transform:uppercase;color:var(--tx2);font-weight:750}
+.stageblk .sh .cnt{margin-left:auto;font-size:11.5px;color:var(--mu);font-variant-numeric:tabular-nums}
+.stageblk .body{padding:2px 14px}
+.stageblk.cur{border-color:color-mix(in srgb,var(--ac) 45%,var(--line))}
+.stageblk.cur .sh{background:color-mix(in srgb,var(--ac) 10%,var(--surf2))}
 
-### Without the command line
+.empty{text-align:center;padding:34px 18px;color:var(--mu);font-size:13.5px}
+.hint{font-size:12px;color:var(--mu);margin-top:10px}
+.dates{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+@media(min-width:700px){.dates{grid-template-columns:repeat(4,1fr)}}
 
-1. Create a repository on GitHub, for example `aegis-audit-desk`. Public repos
-   get Pages on the free plan.
-2. On the repo page: **Add file → Upload files**.
-3. Drag in `index.html` and this `README.md`.
-4. Commit.
-5. **Settings → Pages**.
-6. **Source**: *Deploy from a branch*. Branch **main**, folder **/ (root)**.
-   Save.
-7. After a minute the site is at
-   `https://<your-username>.github.io/aegis-audit-desk/`.
+#modal{position:fixed;inset:0;z-index:80;display:none;place-items:center;padding:16px;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(6px)}
+#modal[open]{display:grid}
+.sheet{width:100%;max-width:420px;background:var(--surf);border:1px solid var(--line2);border-radius:var(--r);padding:22px;box-shadow:0 40px 80px -30px rgba(0,0,0,.8);max-height:88dvh;overflow:auto}
+.sheet h3{font-size:17px;margin-bottom:8px}
+.sheet .body{color:var(--tx2);font-size:13.5px;margin-bottom:18px;white-space:pre-wrap}
+.sheet .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);z-index:90;background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:.22s;max-width:calc(100vw - 32px);text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
 
-### With the command line
+<header class="top">
+  <div class="topin">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#0A1024" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg></span>
+      <div><b>Aegis</b><i id="lclabel">Audit desk</i></div>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn sm ghost" id="databtn">Data</button>
+    <button class="iconbtn" id="themebtn" aria-label="Light or dark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg>
+    </button>
+  </div>
+</header>
 
-```bash
-mkdir aegis-audit-desk && cd aegis-audit-desk
-cp /path/to/index.html .
-cp /path/to/README.md .
-git init -b main
-git add .
-git commit -m "Aegis audit desk"
-git remote add origin https://github.com/<your-username>/aegis-audit-desk.git
-git push -u origin main
-```
+<div class="wrap" id="main"></div>
+<div id="modal" role="dialog" aria-modal="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="importfile" accept="application/json,.json" hidden>
 
-Then Settings → Pages → *Deploy from a branch* → `main` → `/ (root)`.
+<script>
+/* ============================================================
+   Aegis Audit Desk — one file, no login, no server, no network.
+   Flow: name -> function -> stage -> that stage's documents.
+   ============================================================ */
 
-### Worth knowing
+const STORE = "aegis.desk.v1";
+const FUNCS = ["OGV","OGT","IGV","IGT"];
+const STAGES = [
+  { k:"apd",  label:"APD" },
+  { k:"rea",  label:"REA" },
+  { k:"fin",  label:"Finished" },
+  { k:"post", label:"Post-Approval" }
+];
 
-- The file must be named `index.html` and sit at the root of the branch.
-- A private repo needs a paid plan for Pages. Public is fine: the page holds no
-  data of its own.
-- Every device that opens the link starts with its own empty data. The site is
-  the tool, not the database. To move data between phone and laptop: Export
-  JSON on one, Import JSON on the other.
+const OGV_APD = ["Contract (Last 4 Pages)","Acceptance Note","University Professor","Screenshot from the University App or University ID","National ID","Expectation Email (PDF)"];
+const OGV_REA = ["Passport","Entry Stamp","Flight Ticket","Health Insurance","OPS Invitation","Communication 10 Days Before Arrival","Communication Within 24 Hours After Arrival"];
+const OGV_FIN = ["Mid-Duration Communication","Last-Week Communication","Exit Stamp","Completed Survey"];
+const OGV_POST= ["PGS","LDA"];
+const IGV_APD = ["Passport or ID","Expectation Email","Email Thread","OP Email"];
+const IGV_REA = ["Passport","Entry Stamp","Health Insurance","Flight Ticket","Communication 10 Days Before Arrival","Communication Within 24 Hours After Arrival","IPS Invitations","Alignment Spaces (3)","Accommodation Location"];
+const IGV_FIN = ["Mid-Duration Communication","Last-Week Communication","GD Form (Alignment Spaces)","Exit Stamp","Completed Survey"];
+const IGT_FIN = ["Mid-Duration Alignment Space","End-Duration Alignment Space","Exit Stamp","Completed Survey","Monthly Communications","Salary and Benefits Proofs","Communication Proof"];
 
----
+const DOCS = {
+  OGV:{ apd:OGV_APD, rea:OGV_REA, fin:OGV_FIN, post:OGV_POST },
+  OGT:{ apd:OGV_APD, rea:OGV_REA, fin:OGV_FIN, post:OGV_POST },
+  IGV:{ apd:IGV_APD, rea:IGV_REA, fin:IGV_FIN, post:["LDA"] },
+  IGT:{ apd:IGV_APD, rea:IGV_REA, fin:IGT_FIN, post:["LDA"] }
+};
 
-## How it works
+/* ---------- date rules: only where the document itself carries a date ---------- */
+const REFLABEL = { arrival:"arrival", start:"start", apd:"approval" };
+const RULES = {
+  "Entry Stamp":                    { ref:"arrival", limit:d=>add(d.arrival,3),    ok:"Within 3 days of arrival",             bad:"More than 3 days after arrival" },
+  "Flight Ticket":                  { ref:"start",   limit:d=>add(d.start,-20),    ok:"At least 20 days before realization",  bad:"Less than 20 days before realization" },
+  "Health Insurance":               { ref:"start",   limit:d=>add(d.start,-20),    ok:"At least 20 days before realization",  bad:"Less than 20 days before realization" },
+  "OPS Invitation":                 { ref:"arrival", limit:d=>add(d.arrival,-7),   ok:"At least 7 days before travel",        bad:"Less than 7 days before travel" },
+  "IPS Invitations":                { ref:"arrival", limit:d=>add(d.arrival,1),    ok:"Within 36 hours of arrival",           bad:"Later than 36 hours after arrival" },
+  "PGS":                            { ref:"apd",     limit:d=>add(d.apd,14),       ok:"Within 2 weeks of approval",           bad:"Later than 2 weeks after approval" },
+  "LDA":                            { ref:"apd",     limit:d=>add(d.apd,14),       ok:"Within 2 weeks of approval",           bad:"Later than 2 weeks after approval" },
+  "Communication 10 Days Before Arrival":          { ref:"arrival", win:d=>[add(d.arrival,-15),add(d.arrival,-10)], ok:"Inside the 15 to 10 day window", bad:"Outside the 15 to 10 day window" },
+  "Communication Within 24 Hours After Arrival":   { ref:"arrival", win:d=>[d.arrival,add(d.arrival,1)],            ok:"Within 24 hours of arrival",     bad:"Later than 24 hours after arrival" }
+};
 
-**Add a person.** Name, function (OGV / OGT / IGV / IGT), stage (APD / REA /
-Finished / Post-Approval). The list for that stage appears underneath. Tap
-**Missing** on a document to mark it ready, tap again to undo. Save puts the
-person in the list.
+/* ---------- helpers ---------- */
+const $  = (s,r) => (r||document).querySelector(s);
+const $$ = (s,r) => Array.prototype.slice.call((r||document).querySelectorAll(s));
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const uid = () => "p"+Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-3);
+const DAY = 86400000;
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function D(s){ if(!s) return null; const p=String(s).split("-").map(Number); if(p.length<3||!p[0]) return null; return new Date(Date.UTC(p[0],p[1]-1,p[2],12)); }
+function iso(d){ return d? d.toISOString().slice(0,10) : ""; }
+function add(d,n){ return new Date(d.getTime()+n*DAY); }
+function todayD(){ const n=new Date(); return new Date(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate(),12)); }
+function fmtD(d){ return d? d.getUTCDate()+" "+MON[d.getUTCMonth()]+" "+d.getUTCFullYear() : "—"; }
+function fmtS(d){ return d? d.getUTCDate()+" "+MON[d.getUTCMonth()] : "—"; }
 
-**Open a person.** All four stages, each with its own list. The stage the person
-is currently at is highlighted. Fill the four dates once and every dated
-document re-checks itself.
+/* ---------- state ---------- */
+let S = { v:1, lc:"AIESEC in MUST", people:[], theme:"dark" };
+let STORAGE_OK = true;
+let draft = { name:"", fn:"", stage:"" };
+let draftDocs = {};
 
-**The document lists** are exactly the ones you gave me, per function and stage,
-including exit stamp and completed survey.
+function load(){
+  try{
+    const raw = localStorage.getItem(STORE);
+    if (raw){ const d = JSON.parse(raw); if (d.lc) S.lc=d.lc; if (Array.isArray(d.people)) S.people=d.people; if (d.theme) S.theme=d.theme; }
+  }catch(e){ STORAGE_OK=false; }
+}
+function save(){
+  try{ localStorage.setItem(STORE, JSON.stringify(S)); return true; }
+  catch(e){ STORAGE_OK=false; toast("This browser is blocking storage. Export a JSON copy from Data."); return false; }
+}
+function person(id){ return S.people.filter(p=>p.id===id)[0] || null; }
+function findPerson(name, fn){
+  const n = name.trim().toLowerCase();
+  return S.people.filter(p=>p.name.trim().toLowerCase()===n && (!fn || p.fn===fn))[0] || null;
+}
+function dates(p){
+  return { apd:D(p.dates&&p.dates.apd), arrival:D(p.dates&&p.dates.arrival), start:D(p.dates&&p.dates.start), end:D(p.dates&&p.dates.end) };
+}
 
-**Date checks** apply only to documents that carry a date:
+/* ---------- the one rule engine ---------- */
+function check(name, dateStr, dates4){
+  const R = RULES[name];
+  if (!R) return null;
+  const ref = dates4[R.ref];
+  if (!ref) return { state:"need", msg:"Add the "+REFLABEL[R.ref]+" date to check this one" };
+  const d = D(dateStr);
+  if (!d) return null;
+  if (R.win){
+    const w = R.win(dates4), a = w[0], b = w[1];
+    const ok = d>=a && d<=b;
+    return { state: ok?"ok":"late", msg:(ok?R.ok:R.bad)+" · window "+fmtS(a)+" to "+fmtS(b) };
+  }
+  const lim = R.limit(dates4);
+  const ok = d.getTime() <= lim.getTime();
+  return { state: ok?"ok":"late", msg:(ok?R.ok:R.bad)+" · limit "+fmtD(lim) };
+}
 
-| Document | Check |
-|---|---|
-| Entry Stamp | within 3 days of arrival |
-| Flight Ticket | at least 20 days before the start date |
-| Health Insurance | at least 20 days before the start date |
-| OPS Invitation | at least 7 days before travel |
-| Communication 10 Days Before Arrival | inside the 15 to 10 day window |
-| Communication Within 24 Hours After Arrival | within 24 hours of arrival |
-| IPS Invitations | within 36 hours of arrival |
-| PGS | within 2 weeks of approval |
-| LDA | within 2 weeks of approval |
+/* ---------- rendering: document rows ---------- */
+function rowHtml(pid, stageKey, name, rec, dates4){
+  const ready = !!rec;
+  const c = ready ? check(name, rec.d, dates4) : null;
+  const late = c && c.state === "late";
+  const msg = c ? '<div class="msg '+(late?"late":"ok")+'">'+esc(c.msg)+"</div>"
+               : (c && c.state==="need" ? '<div class="msg mu">'+esc(c.msg)+"</div>" : "");
+  const dateInput = ready && RULES[name]
+    ? '<input type="date" value="'+esc(rec.d||"")+'" data-setdate="'+esc(name)+'" data-pid="'+esc(pid)+'" data-stg="'+esc(stageKey)+'" aria-label="Date for '+esc(name)+'">'
+    : "";
+  return '<div class="row">'+
+      '<div><div class="nm">'+esc(name)+'</div>'+msg+'</div>'+
+      '<div class="ctl">'+dateInput+
+        '<button class="mark-btn'+(ready?" on":"")+(late?" late":"")+'" data-toggle="'+esc(name)+'" data-pid="'+esc(pid)+'" data-stg="'+esc(stageKey)+'" aria-pressed="'+ready+'">'+
+          (ready ? (late?"Late":"Ready") : "Missing")+
+        '</button>'+
+      "</div>"+
+    "</div>";
+}
 
-A document outside its window shows amber **Late** with the limit date, so you
-see the problem before ECB does. No dates filled in means no checks, and the row
-says so instead of guessing. Everything else is a plain ready or missing.
+function docsFor(fn, stage){ return DOCS[fn][stage] || []; }
+function personRec(p, stage, name){ return p.docs[stage+"|"+name] || null; }
 
----
+/* ---------- home ---------- */
+function viewHome(){
+  const canList = draft.name.trim() && draft.fn && draft.stage;
+  const existing = canList ? findPerson(draft.name, draft.fn) : null;
+  const d4 = existing ? dates(existing) : {};
 
-## Notes
+  let form = '<section class="card pad" style="margin-bottom:16px">'+
+    '<div class="eyebrow">New submission</div>'+
+    '<h1 style="font-size:22px;margin:8px 0 16px">Who are you submitting for?</h1>'+
+    '<div class="field"><label for="nm">Name</label>'+
+      '<input id="nm" type="text" placeholder="Type the EP name" value="'+esc(draft.name)+'" autocomplete="off"></div>'+
+    '<div class="field" style="margin-top:14px"><label>Function</label><div class="chips">'+
+      FUNCS.map(f=>'<button class="chip" data-fn="'+f+'" aria-pressed="'+(draft.fn===f)+'">'+f+"</button>").join("")+
+    "</div></div>"+
+    '<div class="field" style="margin-top:14px"><label>Stage</label><div class="chips">'+
+      STAGES.map(s=>'<button class="chip" data-stage="'+s.k+'" aria-pressed="'+(draft.stage===s.k)+'">'+s.label+"</button>").join("")+
+    "</div></div>";
 
-- Dates are typed or picked; the format follows the device.
-- The person list shows how many documents are ready across all four stages and
-  flags anyone with something late.
-- Data lives under the key `aegis.desk.v1` in localStorage. About 5 MB is
-  available and this app only stores names, dates and flags, so it will not fill
-  up.
+  if (!canList){
+    form += '<p class="hint">Pick a function and a stage and the document list appears here.</p>';
+  } else {
+    const list = docsFor(draft.fn, draft.stage);
+    form += '<hr class="hr">'+
+      '<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px">'+
+        '<div class="eyebrow">'+esc(draft.fn)+" · "+esc(stageLabel(draft.stage))+"</div>"+
+        '<div style="margin-left:auto;font-size:12px;color:var(--mu)" id="dcount"></div>'+
+      "</div>"+
+      '<div class="docs" id="dlist">'+
+        list.map(n=>{
+          const rec = existing ? personRec(existing, draft.stage, n) : draftDocs[draft.stage+"|"+n];
+          return rowHtml(existing?existing.id:"", draft.stage, n, rec, d4);
+        }).join("")+
+      "</div>"+
+      (existing && !d4.arrival && !d4.start && !d4.apd
+        ? '<p class="hint">Dates are empty, so the time checks are off. Open '+esc(existing.name)+' from the list below and fill them in.</p>' : "")+
+      '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">'+
+        '<button class="btn pri" id="savebtn">Save '+esc(draft.name.trim())+"</button>"+
+        '<button class="btn ghost" id="clearbtn">Clear</button>'+
+      "</div>";
+  }
+  form += "</section>";
+
+  const people = S.people.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const list = people.length
+    ? '<section class="card" style="overflow:hidden">'+people.map(p=>{
+        const all = STAGES.reduce((a,s)=>a+docsFor(p.fn,s.k).length,0);
+        const done = STAGES.reduce((a,s)=>a+docsFor(p.fn,s.k).filter(n=>personRec(p,s.k,n)).length,0);
+        const late = countLate(p);
+        const st = STAGES.filter(s=>s.k===p.stage)[0]||STAGES[0];
+        return '<button class="person" data-open="'+p.id+'">'+
+          '<div><div class="pn">'+esc(p.name)+' <span class="tag">'+esc(p.fn)+'</span>'+
+            (late? ' <span class="badge warn">'+late+" late</span>" : (done===all&&all? ' <span class="badge ok">complete</span>':""))+
+            '</div><div class="pm"><span>'+esc(st.label)+"</span>"+(p.dates&&p.dates.arrival?'<span>· arrived '+esc(fmtD(D(p.dates.arrival)))+"</span>":"")+"</div></div>"+
+          '<div class="pp">'+done+" / "+all+'<small>documents ready</small></div>'+
+        "</button>";
+      }).join("")+"</section>"
+    : '<section class="card empty">Nobody here yet. Add the first name above.</section>';
+
+  return form +
+    '<div class="eyebrow" style="margin:22px 2px 10px">People <span style="color:var(--mu2)">'+S.people.length+"</span></div>"+list;
+}
+
+function stageLabel(k){ return (STAGES.filter(s=>s.k===k)[0]||{}).label || k; }
+function countLate(p){
+  const d4 = dates(p);
+  let n = 0;
+  STAGES.forEach(s=>docsFor(p.fn,s.k).forEach(name=>{
+    const rec = personRec(p,s.k,name);
+    if (!rec) return;
+    const c = check(name, rec.d, d4);
+    if (c && c.state==="late") n++;
+  }));
+  return n;
+}
+
+/* ---------- one person ---------- */
+function viewPerson(id){
+  const p = person(id);
+  if (!p) return viewHome();
+  const d4 = dates(p);
+  const blocks = STAGES.map(s=>{
+    const list = docsFor(p.fn,s.k);
+    const done = list.filter(n=>personRec(p,s.k,n)).length;
+    const late = list.filter(n=>{ const r=personRec(p,s.k,n); const c=r&&check(n,r.d,d4); return c&&c.state==="late"; }).length;
+    return '<div class="stageblk'+(p.stage===s.k?" cur":"")+'">'+
+      '<div class="sh"><h3>'+esc(s.label)+"</h3>"+
+        (late?'<span class="badge warn">'+late+" late</span>":"")+
+        '<span class="cnt">'+done+" / "+list.length+"</span></div>"+
+      '<div class="body">'+list.map(n=>rowHtml(p.id,s.k,n,personRec(p,s.k,n),d4)).join("")+"</div>"+
+    "</div>";
+  }).join("");
+
+  return '<button class="btn sm ghost" id="back" style="margin-bottom:16px">← All people</button>'+
+    '<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:6px">'+
+      '<div style="min-width:0"><h1 style="font-size:clamp(24px,5vw,32px)">'+esc(p.name)+"</h1>"+
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'+
+        FUNCS.map(f=>'<button class="chip" data-pfn="'+f+'" data-pid="'+p.id+'" aria-pressed="'+(p.fn===f)+'" style="padding:5px 12px;font-size:12px">'+f+"</button>").join("")+
+      "</div></div>"+
+      '<div style="margin-left:auto"><button class="btn sm danger" data-del="'+p.id+'">Delete</button></div>'+
+    "</div>"+
+    '<section class="card pad" style="margin:14px 0 18px">'+
+      '<div class="eyebrow">Dates &amp; stage</div>'+
+      '<p class="lead">Used only by the documents that carry a date. Leave them empty and those checks stay off.</p>'+
+      '<div class="dates">'+
+        dateField("Arrival","arrival",p.dates&&p.dates.arrival)+
+        dateField("Start (RE)","start",p.dates&&p.dates.start)+
+        dateField("End","end",p.dates&&p.dates.end)+
+        dateField("Approved on","apd",p.dates&&p.dates.apd)+
+      "</div>"+
+      '<div class="field" style="margin-top:14px"><label>Stage</label><div class="chips">'+
+        STAGES.map(s=>'<button class="chip" data-pstage="'+s.k+'" data-pid="'+p.id+'" aria-pressed="'+(p.stage===s.k)+'" style="padding:6px 13px;font-size:12.5px">'+s.label+"</button>").join("")+
+      "</div></div>"+
+    "</section>"+blocks;
+}
+function dateField(label,key,val){
+  return '<div class="field"><label>'+esc(label)+'</label><input type="date" data-pdate="'+key+'" value="'+esc(val||"")+'"></div>';
+}
+
+/* ---------- data modal ---------- */
+function dataModal(){
+  const el = $("#modal");
+  el.innerHTML = '<div class="sheet"><h3>Data</h3>'+
+    '<p class="body">Everything is stored in this browser on this device. Export a copy before you clear site data or switch phones.</p>'+
+    '<div class="field"><label>LC name</label><input id="lcin" type="text" value="'+esc(S.lc)+'"></div>'+
+    '<div style="display:grid;gap:8px;margin-top:18px">'+
+      '<button class="btn pri" id="expj">Export JSON</button>'+
+      '<button class="btn" id="expc">Export CSV</button>'+
+      '<button class="btn" id="impj">Import JSON</button>'+
+    "</div>"+
+    '<p class="hint" id="dstat"></p>'+
+    '<div class="acts" style="margin-top:18px"><button class="btn" id="dclose">Close</button></div></div>';
+  const close = ()=>{ el.removeAttribute("open"); el.innerHTML=""; };
+  $("#dclose",el).onclick = close;
+  $("#lcin",el).onchange = e=>{ S.lc = e.target.value.trim()||"Audit desk"; save(); paintBrand(); };
+  $("#expj",el).onclick = ()=>{ exportJSON(); };
+  $("#expc",el).onclick = ()=>{ exportCSV(); };
+  $("#impj",el).onclick = ()=>{ $("#importfile").click(); };
+  try{ $("#dstat",el).textContent = S.people.length+" people · "+((localStorage.getItem(STORE)||"").length/1024).toFixed(1)+" KB stored"; }
+  catch(e){ $("#dstat",el).textContent = "Storage is blocked in this browser."; }
+  el.setAttribute("open","");
+  el.onclick = e=>{ if(e.target===el) close(); };
+}
+
+/* ---------- file in / out ---------- */
+function dl(name, text, type){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text],{type:type||"text/plain;charset=utf-8"}));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1200);
+}
+function stamp(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function exportJSON(){
+  dl("aegis-"+stamp()+".json", JSON.stringify({app:"aegis-desk",version:1,exported:new Date().toISOString(),lc:S.lc,people:S.people},null,2), "application/json");
+  toast("JSON exported.");
+}
+function csvCell(v){ const s=String(v==null?"":v); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }
+function exportCSV(){
+  const head=["Name","Function","Stage","Document","Ready","Date","Check"];
+  const rows=[];
+  S.people.forEach(p=>{
+    const d4=dates(p);
+    STAGES.forEach(s=>docsFor(p.fn,s.k).forEach(n=>{
+      const rec=personRec(p,s.k,n);
+      const c=rec?check(n,rec.d,d4):null;
+      rows.push([p.name,p.fn,s.label,n,rec?"yes":"no",rec&&rec.d?rec.d:"",c?c.state:"",c?c.msg:""]);
+    }));
+  });
+  dl("aegis-documents-"+stamp()+".csv","\ufeff"+[head].concat(rows).map(r=>r.map(csvCell).join(",")).join("\n"),"text/csv;charset=utf-8");
+  toast("CSV exported: "+rows.length+" rows.");
+}
+function importJSON(file){
+  const fr = new FileReader();
+  fr.onload = ()=>{
+    let d; try{ d = JSON.parse(String(fr.result)); }catch(e){ toast("That file is not valid JSON."); return; }
+    if (!d || !Array.isArray(d.people)){ toast("No people in that file."); return; }
+    const incoming = d.people;
+    ask("Import "+incoming.length+" people","Merge them into what is on this device, or replace everything?",[
+      {label:"Cancel",value:null},{label:"Merge",value:"merge"},{label:"Replace",value:"replace",danger:true}
+    ]).then(mode=>{
+      if(!mode) return;
+      if(mode==="replace"){ S.people = incoming; if(d.lc) S.lc=d.lc; }
+      else incoming.forEach(n=>{ const f=findPerson(n.name,n.fn); if(f) f.docs=Object.assign({},n.docs,f.docs); else S.people.push(n); });
+      save(); paintBrand(); render(); toast("Imported.");
+    });
+  };
+  fr.readAsText(file);
+}
+
+/* ---------- toast + modal ---------- */
+let toastT=null;
+function toast(msg){
+  const el=$("#toast"); el.textContent=msg; el.classList.add("on");
+  clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove("on"),2400);
+}
+function ask(title, body, actions){
+  return new Promise(res=>{
+    const el=$("#modal");
+    el.innerHTML='<div class="sheet"><h3>'+esc(title)+'</h3><div class="body">'+esc(body||"")+'</div><div class="acts"></div></div>';
+    const acts=$(".acts",el);
+    (actions||[{label:"OK",value:true,pri:true}]).forEach(a=>{
+      const b=document.createElement("button");
+      b.className="btn"+(a.pri?" pri":"")+(a.danger?" danger":"");
+      b.textContent=a.label; b.onclick=()=>close(a.value); acts.appendChild(b);
+    });
+    function close(v){ el.removeAttribute("open"); el.innerHTML=""; document.removeEventListener("keydown",key); res(v); }
+    function key(e){ if(e.key==="Escape") close(null); }
+    document.addEventListener("keydown",key);
+    el.setAttribute("open",""); el.onclick=e=>{ if(e.target===el) close(null); };
+  });
+}
+
+/* ---------- router ---------- */
+let route = { view:"home", id:null };
+function parseHash(){
+  const h=(location.hash||"").replace(/^#/,"");
+  const m=h.match(/^p\/(.+)$/);
+  if (m && person(m[1])) route={view:"person",id:m[1]};
+  else route={view:"home",id:null};
+}
+function render(){
+  const main=$("#main");
+  main.innerHTML = route.view==="person" ? viewPerson(route.id) : viewHome();
+  paintBrand();
+  if (route.view==="home"){
+    const nm=$("#nm");
+    if (nm && document.activeElement!==nm && !draft.focusDone){ }
+    const cnt=$("#dcount");
+    if (cnt){
+      const list=docsFor(draft.fn,draft.stage);
+      const existing=findPerson(draft.name,draft.fn);
+      const done=list.filter(n=>existing?personRec(existing,draft.stage,n):draftDocs[draft.stage+"|"+n]).length;
+      cnt.textContent=done+" / "+list.length+" ready";
+    }
+  }
+}
+function paintBrand(){ $("#lclabel").textContent = S.lc; }
+
+/* ---------- events ---------- */
+document.addEventListener("input", e=>{
+  if (e.target.id==="nm"){ draft.name = e.target.value; refreshForm(); }
+});
+function refreshForm(){
+  // re-render only the parts that depend on the name, keep focus in the input
+  const v = draft.name;
+  render();
+  const nm=$("#nm");
+  if (nm){ nm.focus(); const n=nm.value.length; nm.setSelectionRange(n,n); }
+}
+
+document.addEventListener("click", async e=>{
+  const t = e.target;
+
+  const fn = t.closest("[data-fn]");
+  if (fn){ draft.fn = fn.dataset.fn; draftDocs={}; render(); return; }
+  const st = t.closest("[data-stage]");
+  if (st){ draft.stage = st.dataset.stage; draftDocs={}; render(); return; }
+
+  if (t.closest("#savebtn")) return saveDraft();
+  if (t.closest("#clearbtn")){ draft={name:"",fn:"",stage:""}; draftDocs={}; render(); return; }
+
+  const op = t.closest("[data-open]");
+  if (op){ location.hash = "p/"+op.dataset.open; return; }
+  if (t.closest("#back")){ location.hash=""; return; }
+  if (t.closest("#databtn")){ dataModal(); return; }
+
+  const del = t.closest("[data-del]");
+  if (del){
+    const p = person(del.dataset.del);
+    const ok = await ask("Delete "+p.name+"?","Their documents and dates are removed from this device.",[{label:"Cancel",value:false},{label:"Delete",value:true,danger:true}]);
+    if (ok){ S.people = S.people.filter(x=>x.id!==p.id); save(); location.hash=""; render(); toast("Deleted."); }
+    return;
+  }
+
+  const pf = t.closest("[data-pfn]");
+  if (pf){
+    const p = person(pf.dataset.pid);
+    p.fn = pf.dataset.pfn;
+    // drop marks for documents that no longer exist in this function
+    Object.keys(p.docs).forEach(k=>{
+      const parts = k.split("|"); const name = parts.slice(1).join("|");
+      if (docsFor(p.fn, parts[0]).indexOf(name) < 0) delete p.docs[k];
+    });
+    save(); render(); return;
+  }
+  const ps = t.closest("[data-pstage]");
+  if (ps){ const p=person(ps.dataset.pid); p.stage = ps.dataset.pstage; save(); render(); return; }
+
+  const tog = t.closest("[data-toggle]");
+  if (tog){
+    const name = tog.dataset.toggle, stage = tog.dataset.stg, pid = tog.dataset.pid;
+    const key = stage+"|"+name;
+    if (pid){
+      const p = person(pid);
+      if (p.docs[key]) delete p.docs[key];
+      else p.docs[key] = { d: RULES[name] ? iso(todayD()) : "" };
+      save(); render(); return;
+    }
+    if (draftDocs[key]) delete draftDocs[key];
+    else draftDocs[key] = { d: RULES[name] ? iso(todayD()) : "" };
+    render(); return;
+  }
+});
+
+document.addEventListener("change", e=>{
+  const t=e.target;
+  if (t.id==="importfile" && t.files && t.files[0]){ importJSON(t.files[0]); t.value=""; return; }
+  if (t.dataset.pdate){
+    const p = person(route.id); if(!p) return;
+    p.dates = p.dates || {}; p.dates[t.dataset.pdate] = t.value || "";
+    save(); render(); return;
+  }
+  if (t.dataset.setdate){
+    const key = t.dataset.stg+"|"+t.dataset.setdate;
+    if (t.dataset.pid){ const p=person(t.dataset.pid); if(p && p.docs[key]){ p.docs[key].d = t.value; save(); render(); } }
+    else if (draftDocs[key]){ draftDocs[key].d = t.value; render(); }
+    return;
+  }
+});
+
+$("#themebtn").addEventListener("click", ()=>{
+  S.theme = S.theme==="dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", S.theme);
+  save();
+});
+
+function saveDraft(){
+  const name = draft.name.trim();
+  if (!name || !draft.fn || !draft.stage){ toast("Add a name, a function and a stage."); return; }
+  let p = findPerson(name, draft.fn);
+  if (!p){
+    p = { id:uid(), name:name, fn:draft.fn, stage:draft.stage, dates:{apd:"",arrival:"",start:"",end:""}, docs:{} };
+    S.people.push(p);
+  }
+  p.stage = draft.stage;
+  Object.keys(draftDocs).forEach(k=>{ p.docs[k] = draftDocs[k]; });
+  save();
+  draft = { name:"", fn:"", stage:"" }; draftDocs = {};
+  render();
+  toast("Saved. "+name+" is in the list.");
+}
+
+window.addEventListener("hashchange", ()=>{ parseHash(); render(); });
+
+/* ---------- boot ---------- */
+load();
+document.documentElement.setAttribute("data-theme", S.theme);
+parseHash();
+render();
+
+</script>
+</body>
+</html>
