@@ -373,10 +373,148 @@ header.top{backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blu
 /* ---------- admins panel ---------- */
 .admins .who{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .admins .fchip span{max-width:230px}
+
+/* ============================================================
+   MOTION v2 - bigger and springier, transform and opacity only
+   ============================================================ */
+:root{ --spring:cubic-bezier(.16,1,.3,1); --pop:cubic-bezier(.2,.9,.3,1.2); }
+
+@keyframes viewIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(24px) scale(.982) rotateX(7deg)}to{opacity:1;transform:none}}
+@keyframes popIn{from{opacity:0;transform:translateY(9px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes chipPop{0%{transform:scale(.9)}55%{transform:scale(1.07)}100%{transform:none}}
+@keyframes badgeFlip{from{opacity:0;transform:rotateX(-85deg) scale(.92)}to{opacity:1;transform:none}}
+@keyframes noticeIn{from{opacity:0;transform:translateY(-18px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes edgeIn{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:1}}
+@keyframes sweep{from{transform:translateX(-130%)}to{transform:translateX(130%)}}
+@keyframes pulseCard{0%{transform:scale(1)}38%{transform:scale(1.014)}100%{transform:scale(1)}}
+@keyframes ringOut{from{opacity:.55;transform:scale(.72)}to{opacity:0;transform:scale(1.75)}}
+@keyframes bob{50%{transform:translateY(-1.5px)}}
+
+#main{perspective:1100px}
+#main.enter{animation:viewIn .4s var(--spring) backwards}
+#main.enter > *{animation:none}
+#main.enter > section{animation:cardIn .62s var(--spring) backwards}
+#main.enter > section:nth-child(2){animation-delay:.08s}
+#main.enter > section:nth-child(3){animation-delay:.14s}
+#main.enter .row{animation:popIn .52s var(--spring) backwards}
+#main.enter .row:nth-child(2){animation-delay:.05s}
+#main.enter .row:nth-child(3){animation-delay:.1s}
+#main.enter .row:nth-child(4){animation-delay:.15s}
+#main.enter .row:nth-child(5){animation-delay:.2s}
+#main.enter .row:nth-child(6){animation-delay:.25s}
+#main.enter .row:nth-child(n+7){animation-delay:.3s}
+
+.rv{animation:popIn .52s var(--spring) backwards;animation-delay:calc(var(--i,0) * 62ms)}
+.notice{animation:noticeIn .55s var(--pop) backwards}
+.badge{display:inline-block;animation:badgeFlip .44s var(--spring) backwards;transform-origin:50% 55%}
+.fchip{animation:popIn .26s var(--pop) backwards}
+.card::after{animation:edgeIn 1s var(--spring) backwards;transform-origin:center}
+.logo{animation:bob 4.2s ease-in-out infinite}
+.chip.pop{animation:chipPop .42s var(--pop) backwards}
+.card.pulse{animation:pulseCard .62s var(--spring)}
+.btn.pri.busy::after{
+  opacity:1;
+  background:linear-gradient(100deg,transparent 18%,rgba(255,255,255,.40) 50%,transparent 82%);
+  animation:sweep 1.15s linear infinite;
+}
+.btn.pri.done::before{
+  content:"";position:absolute;inset:-6px;border-radius:inherit;pointer-events:none;
+  border:2px solid rgba(122,138,255,.7);animation:ringOut .72s var(--spring) forwards;
+}
+
+.dlwrap{margin-top:12px;height:4px;border-radius:99px;background:var(--surf3);overflow:hidden}
+.dlwrap[hidden]{display:none}
+.dlwrap i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left center;
+  background:linear-gradient(90deg,#5B6CFF,#9aa4ff);transition:transform .28s var(--spring)}
+
+.sheet{animation:sheetIn .34s var(--spring) backwards}
+@keyframes sheetIn{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+#toast{transition:opacity .2s var(--ease),transform .34s var(--pop)}
+
+@media (prefers-reduced-motion: reduce){
+  #main.enter,#main.enter > section,#main.enter .row,.rv,.notice,.badge,.fchip,
+  .chip.pop,.card.pulse,.card::after{animation-duration:.18s !important;animation-delay:0s !important}
+  .logo{animation:none}
+  .btn.pri.busy::after{animation-duration:1.7s}
+}
+
+/* rows get a light sweep when the pointer crosses them */
+.row{position:relative}
+.row::after{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:linear-gradient(100deg,transparent 32%,rgba(122,138,255,.10) 50%,transparent 68%);
+  transform:translateX(-110%);
+  transition:transform .6s var(--spring),opacity .3s var(--ease);
+}
+.row:hover::after{opacity:1;transform:translateX(110%)}
+@media (hover:none){ .row::after{display:none} }
+@media (prefers-reduced-motion: reduce){ .row::after{transition:none} }
+
+/* the main card leans a little towards the pointer */
+#main > section{transition:transform .25s var(--spring),border-color .18s var(--ease),box-shadow .18s var(--ease);
+  transform-style:preserve-3d;will-change:transform}
+
+/* ============================================================
+   LOUD PASS - the intro, the finger sparks, the big arrivals
+   ============================================================ */
+#intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 42%, rgba(13,18,30,.88), rgba(5,7,11,.97) 70%);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  transition:opacity .45s var(--ease),transform .75s var(--spring)}
+#intro[hidden]{display:none}
+#intro.out{opacity:0;transform:translateY(-7%) scale(1.05);pointer-events:none}
+.intro-box{display:grid;justify-items:center;gap:14px;text-align:center;padding:20px}
+.intro-box img{height:88px;width:auto;animation:introLogo .95s var(--spring) backwards}
+.intro-name{font-size:34px;font-weight:700;letter-spacing:-.02em;animation:popIn .8s var(--spring) .12s backwards}
+.intro-sub{font-size:10.5px;letter-spacing:.26em;text-transform:uppercase;color:var(--mu);animation:popIn .8s var(--spring) .26s backwards}
+.intro-bar{width:220px;height:2px;border-radius:99px;background:#182034;overflow:hidden;margin-top:6px}
+.intro-bar i{display:block;height:100%;width:100%;transform-origin:left center;transform:scaleX(0);
+  background:linear-gradient(90deg,#5B6CFF,#a7b0ff);animation:introBar 1.05s var(--spring) .12s forwards}
+@keyframes introBar{to{transform:scaleX(1)}}
+@keyframes introLogo{from{opacity:0;transform:scale(.68) rotate(-9deg)}to{opacity:1;transform:none}}
+
+/* bigger arrivals than v12 */
+@keyframes cardIn2{from{opacity:0;transform:translateY(48px) scale(.955) rotateX(13deg)}to{opacity:1;transform:none}}
+@keyframes popIn2{from{opacity:0;transform:translateY(20px) scale(.9)}to{opacity:1;transform:none}}
+#main.enter > section{animation:cardIn2 .74s var(--spring) backwards}
+#main.enter .row{animation:popIn2 .62s var(--spring) backwards}
+.notice{animation:noticeIn .62s var(--pop) backwards}
+.rv{animation:popIn2 .62s var(--spring) backwards;animation-delay:calc(var(--i,0) * 64ms)}
+
+/* the EP list */
+.epcard{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:16px 18px;
+  border-bottom:1px solid var(--line);cursor:pointer;transition:background .16s var(--ease),transform .2s var(--spring)}
+.epcard:last-child{border-bottom:0}
+.epcard:hover{background:rgba(255,255,255,.022);transform:translateX(2px)}
+.epcard .epn{font-size:15.5px;font-weight:650;letter-spacing:-.01em}
+.epcard .epm{font-size:12.5px;color:var(--mu);margin-top:3px}
+.epcard .go{color:var(--mu);font-size:18px;line-height:1}
+
+/* everything about one EP */
+.sheet .stg{margin-top:18px}
+.sheet .stg h4{font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--mu);
+  margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sheet .dline{padding:10px 0;border-top:1px solid var(--line)}
+.sheet .dline .dn{font-size:13.5px;font-weight:600}
+.sheet .dline .dv{font-size:12.5px;margin-top:4px}
+
+@media (prefers-reduced-motion: reduce){
+  #intro{transition-duration:.2s}
+  #main.enter > section,#main.enter .row,.rv,.notice{animation-duration:.22s !important;animation-delay:0s !important}
+}
 </style>
 </head>
 <body>
 <canvas id="bg3d" aria-hidden="true"></canvas>
+<div id="intro" hidden>
+  <div class="intro-box">
+    <img id="intro-logo" alt="" hidden>
+    <div class="intro-name" id="intro-name">Zabt Abos Eidak</div>
+    <div class="intro-sub">AIESEC in MUST</div>
+    <div class="intro-bar"><i></i></div>
+  </div>
+</div>
 
 <header class="top">
   <div class="topin">
@@ -741,6 +879,7 @@ let isAdminUser = false;
 /* ---------- notice for a document the admin marked wrong ---------- */
 let revealNext = false;
 let revealNow = false;
+let popChip = "";
 const DISMISS_KEY = "zabt.dismissed";
 
 function dismissedMap(){
@@ -863,6 +1002,7 @@ function viewMember(){
   if (!(admin && admin.access_token)) return viewAuth();
   const canList = !!(draft.fn && draft.stage);
   revealNow = revealNext; revealNext = false;
+  const pop = popChip; popChip = "";
   let h = viewNotices();
 
   if (!CONFIGURED){
@@ -878,10 +1018,10 @@ function viewMember(){
         ' · <a href="#" id="signoutlink">Sign out</a></span>'+
     '</div>'+
     '<div class="field"><label>Function</label><div class="chips">'+
-      FUNCS.map(f=>'<button class="chip" data-fn="'+f+'" aria-pressed="'+(draft.fn===f)+'">'+f+"</button>").join("")+
+      FUNCS.map(f=>'<button class="chip'+(pop===f?" pop":"")+'" data-fn="'+f+'" aria-pressed="'+(draft.fn===f)+'">'+f+"</button>").join("")+
     "</div></div>"+
     '<div class="field" style="margin-top:14px"><label>Stage</label><div class="chips">'+
-      STAGES.map(s=>'<button class="chip" data-stage="'+s.k+'" aria-pressed="'+(draft.stage===s.k)+'">'+s.label+"</button>").join("")+
+      STAGES.map(s=>'<button class="chip'+(pop===s.k?" pop":"")+'" data-stage="'+s.k+'" aria-pressed="'+(draft.stage===s.k)+'">'+s.label+"</button>").join("")+
     "</div></div>";
 
   if (canList){
@@ -925,29 +1065,74 @@ function nDocs(r){
 }
 function nFiles(n){ return n + (n === 1 ? " file" : " files"); }
 
+function epGroups(){
+  const by = {}, order = [];
+  (mySubs || []).forEach(r=>{
+    const key = String(r.member_name || "").trim() || displayName();
+    if (!by[key]){ by[key] = []; order.push(key); }
+    by[key].push(r);
+  });
+  return order.map(k=>({
+    name: k,
+    rows: by[k].slice().sort((a,b)=>STAGE_ORDER.indexOf(a.stage)-STAGE_ORDER.indexOf(b.stage))
+  }));
+}
+
+function epStatus(rows){
+  const docs = [];
+  rows.forEach(r=>(r.docs||[]).forEach(d=>docs.push(d)));
+  const rel = docs.filter(d=>((d.files||[]).length || d.ready));
+  if (!rel.length) return '<span class="badge mu">Waiting for review</span>';
+  if (rel.some(d=>d.verdict === "wrong")) return '<span class="badge bad">Needs fixing</span>';
+  if (rel.every(d=>d.verdict === "correct")) return '<span class="badge ok">Correct</span>';
+  return '<span class="badge mu">Waiting for review</span>';
+}
+
 function mySubmissionsCard(){
   if (!(admin && admin.access_token)) return "";
-  const rows = mySubs.slice().sort((a,b)=>STAGE_ORDER.indexOf(a.stage)-STAGE_ORDER.indexOf(b.stage));
-  return '<div class="eyebrow" style="margin:22px 2px 10px">My submissions</div>'+
-    (rows.length
-      ? '<section class="card" style="overflow:hidden">'+rows.map(r=>{
-          const files = (r.docs||[]).reduce((a,d)=>a+((d.files||[]).length),0);
-          const chips = (r.docs||[]).reduce((a,d)=>a.concat(d.files||[]),[]).slice(0,6)
-            .map(f=>'<a class="fchip" data-signed="'+esc(f.path)+'" href="#" target="_blank" rel="noopener"><span>'+esc(f.name)+"</span></a>").join("");
-          return '<div class="person" data-row="'+esc(r.fn+"|"+r.stage)+'">'+
-            '<div><div class="pn">'+esc(r.fn)+' · '+esc(stageLabel(r.stage))+" "+statusBadge(r.status)+"</div>"+
-            '<div class="pm"><span>'+nDocs(r)+" marked</span>"+(files?'<span>· '+nFiles(files)+"</span>":"")+
-            "</div>"+
-            (docLines(r))+
-            (r.comment ? '<div class="msg" style="color:var(--tx2);margin-top:8px;font-size:13px">Admin note: '+esc(r.comment)+"</div>" : "")+
-            (chips?'<div class="files" style="margin-top:8px">'+chips+"</div>":"")+
-            "</div>"+
-            '<div class="pp">'+(r.status==="wrong"
-              ? '<button class="btn sm" data-fix="'+esc(r.fn+"|"+r.stage+"|"+(((r.docs||[]).filter(d=>d.verdict==="wrong")[0]||{}).name||""))+'">Fix it</button>'
-              : '<button class="btn sm" data-open="'+esc(r.fn)+'|'+esc(r.stage)+'">Open</button>')+"</div>"+
-          "</div>";
-        }).join("")+"</section>"
-      : '<section class="card empty">Nothing sent yet.</section>');
+  const groups = epGroups();
+  const head = '<div class="eyebrow" style="margin:22px 2px 10px">My submissions</div>';
+  if (!groups.length) return head + '<section class="card empty">Nothing sent yet.</section>';
+  return head + '<section class="card" style="overflow:hidden">'+groups.map(g=>{
+    const files = g.rows.reduce((a,r)=>a+((r.docs||[]).reduce((b,d)=>b+((d.files||[]).length),0)),0);
+    return '<div class="epcard" data-ep="'+esc(g.name)+'" role="button" tabindex="0">'+
+      '<div><div class="epn">'+esc(g.name)+'</div>'+
+        '<div class="epm">'+g.rows.length+(g.rows.length === 1 ? " stage" : " stages")+' · '+nFiles(files)+'</div></div>'+
+      '<div style="display:flex;align-items:center;gap:10px">'+epStatus(g.rows)+'<span class="go">\u203a</span></div>'+
+    "</div>";
+  }).join("")+"</section>";
+}
+
+/* everything about one EP, in a sheet */
+function epSheet(name){
+  const rows = (mySubs || []).filter(r=>(String(r.member_name || "").trim() || displayName()) === name);
+  if (!rows.length) return;
+  const el = $("#modal");
+  const ordered = rows.slice().sort((a,b)=>STAGE_ORDER.indexOf(a.stage)-STAGE_ORDER.indexOf(b.stage));
+  const body = ordered.map(r=>{
+    const docs = r.docs || [];
+    const list = docs.length ? docs.map(d=>{
+      const files = (d.files||[]).map(f=>
+        '<a class="fchip" data-signed="'+esc(f.path)+'" href="#" target="_blank" rel="noopener"><span>'+esc(f.name)+"</span></a>").join("");
+      const verdict = d.verdict === "wrong"
+        ? '<div class="dv" style="color:var(--bad)">Needs fixing'+(d.note ? ": " + esc(d.note) : "")+"</div>"
+        : d.verdict === "correct"
+          ? '<div class="dv" style="color:var(--ok)">Correct</div>'
+          : "";
+      return '<div class="dline"><div class="dn">'+esc(d.name)+"</div>"+
+        (files ? '<div class="files">'+files+"</div>" : '<div class="dv" style="color:var(--mu)">No file</div>')+
+        verdict+"</div>";
+    }).join("") : '<div class="dv" style="color:var(--mu)">Nothing attached.</div>';
+    return '<div class="stg"><h4>'+esc(r.fn)+" · "+esc(stageLabel(r.stage))+" "+statusBadge(r.status)+"</h4>"+list+"</div>";
+  }).join("");
+  el.innerHTML = '<div class="sheet wide"><h3>'+esc(name)+"</h3>"+
+    body+
+    '<div class="acts" style="margin-top:20px"><button class="btn" id="epclose">Close</button></div></div>';
+  const close = ()=>{ el.removeAttribute("open"); el.innerHTML = ""; };
+  el.onclick = (e)=>{ if (e.target === el) close(); };
+  el.setAttribute("open","");
+  const b = $("#epclose"); if (b) b.onclick = close;
+  setTimeout(resolveSigned, 0);
 }
 
 async function loadMine(){
@@ -1014,6 +1199,10 @@ async function doSubmit(){
     busy = false; render();
     const fresh = document.querySelector('[data-row="'+draft.fn+"|"+draft.stage+'"] .badge');
     shuffleText(fresh, "Waiting for review", 520);
+    const cardEl = document.querySelector("#main .card");
+    if (cardEl){ cardEl.classList.add("pulse"); setTimeout(()=>cardEl.classList.remove("pulse"), 720); }
+    const sb = $("#submitbtn");
+    if (sb){ sb.classList.add("done"); setTimeout(()=>sb.classList.remove("done"), 800); }
     toast("Submitted. You will see the verdict here.");
     if (complete) setTimeout(()=>celebrate(displayName()), 500);
   }catch(e){
@@ -1030,7 +1219,11 @@ async function doSubmit(){
 }
 function paintSubmit(){
   const b = $("#submitbtn");
-  if (b){ b.disabled = busy; b.innerHTML = busy ? '<span class="spin"></span> Submitting…' : "Submit to admin"; }
+  if (b){
+    b.disabled = busy;
+    b.innerHTML = busy ? '<span class="spin"></span> Submitting…' : "Submit to admin";
+    b.classList.toggle("busy", busy);
+  }
 }
 
 function openExisting(fn, stage){
@@ -1252,6 +1445,7 @@ async function reviewModal(id){
     }).join("")+"</div>"+
     '<div class="field" style="margin-top:16px"><label>Overall note</label>'+
       '<textarea id="cmt" placeholder="Anything that applies to the whole stage.">'+esc(row.comment||"")+"</textarea></div>"+
+    '<div class="dlwrap" id="dlprog" hidden><i></i></div>'+
     '<div class="acts" style="margin-top:16px;justify-content:space-between">'+
       '<span style="display:flex;gap:8px">'+
         '<button class="btn sm" id="dlzip">Download</button>'+
@@ -1433,6 +1627,14 @@ function zipBuilder(){
 
 async function downloadEP(rows, memberName){
   const stat = (t)=>{ const el = $("#rstat"); if (el) el.textContent = t; };
+  const prog = $("#dlprog");
+  const bar = prog ? prog.querySelector("i") : null;
+  const setProg = (p)=>{
+    if (!prog) return;
+    if (p === null){ prog.hidden = true; if (bar) bar.style.transform = "scaleX(0)"; return; }
+    prog.hidden = false;
+    if (bar) bar.style.transform = "scaleX(" + Math.max(0, Math.min(1, p)).toFixed(3) + ")";
+  };
   const ep = cleanName(memberName, "EP");
   const entries = epEntries(rows && rows.length ? rows : [], ep);
   if (!entries.length){ stat("Nothing uploaded yet."); toast("Nothing uploaded yet."); return; }
@@ -1441,21 +1643,51 @@ async function downloadEP(rows, memberName){
   try{
     for (let i=0; i<entries.length; i++){
       stat("Getting file " + (i+1) + " of " + entries.length + "…");
+      setProg(i / entries.length);
       let buf;
       try{ buf = await fetchFileBytes(entries[i].file.path); }
       catch(e){ buf = await fetchFileBytes(entries[i].file.path); }
       zip.add(entries[i].path, new Uint8Array(buf));
+      setProg((i + 1) / entries.length);
     }
     stat("Packing…");
+    setProg(1);
     saveBlob(zip.finish(), zipName);
+    setTimeout(()=>setProg(null), 1400);
     stat(zip.count + (zip.count === 1 ? " file in " : " files in ") + zipName);
     toast(zipName + " is downloading.");
   }catch(e){
     const msg = String((e && e.message) || "unknown error");
+    setProg(null);
     stat("Download failed: " + msg);
     toast("Download failed. " + msg);
   }
 }
+
+
+/* the main card leans a couple of degrees towards the pointer */
+let tiltRaf = 0, tiltX = 0, tiltY = 0;
+function applyTilt(){
+  tiltRaf = 0;
+  const card = document.querySelector("#main > section");
+  if (!card) return;
+  if (!tiltX && !tiltY){ card.style.transform = ""; return; }
+  card.style.transform = "perspective(900px) rotateY(" + tiltX.toFixed(2) + "deg) rotateX(" + tiltY.toFixed(2) + "deg)";
+}
+document.addEventListener("pointermove", (e)=>{
+  if (e.pointerType === "touch") return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const card = document.querySelector("#main > section");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  if (!r.width || e.clientY < r.top - 80 || e.clientY > r.bottom + 80){ tiltX = 0; tiltY = 0; }
+  else{
+    tiltX = ((e.clientX - (r.left + r.width/2)) / r.width) * 2.4;
+    tiltY = -((e.clientY - (r.top + r.height/2)) / r.height) * 1.7;
+  }
+  if (!tiltRaf) tiltRaf = requestAnimationFrame(applyTilt);
+}, { passive:true });
+document.addEventListener("pointerleave", ()=>{ tiltX = 0; tiltY = 0; if (!tiltRaf) tiltRaf = requestAnimationFrame(applyTilt); });
 
 /* ============================================================
    EVENTS
@@ -1496,9 +1728,9 @@ document.addEventListener("click", async e=>{
   const t = e.target;
 
   const fn = t.closest("[data-fn]");
-  if (fn){ draft.fn = fn.dataset.fn; draft.docs = {}; revealNext = true; render(); return; }
+  if (fn){ draft.fn = fn.dataset.fn; draft.docs = {}; revealNext = true; popChip = fn.dataset.fn; render(); return; }
   const st = t.closest("[data-stage]");
-  if (st){ draft.stage = st.dataset.stage; draft.docs = {}; revealNext = true; render(); return; }
+  if (st){ draft.stage = st.dataset.stage; draft.docs = {}; revealNext = true; popChip = st.dataset.stage; render(); return; }
 
   const nx = t.closest("[data-notice-x]");
   if (nx){ wrongDocs().forEach(o=>dismissKey(o.key)); render(); return; }
@@ -1534,6 +1766,9 @@ document.addEventListener("click", async e=>{
   if (t.closest("#admadd")){ adminAdd(); return; }
   const admrm = t.closest("[data-admrm]");
   if (admrm){ adminRemove(admrm.dataset.admrm); return; }
+
+  const ep = t.closest("[data-ep]");
+  if (ep){ epSheet(ep.dataset.ep); return; }
 
   const open = t.closest("[data-open]");
   if (open){
@@ -1714,8 +1949,37 @@ async function doAuth(){
   }
 }
 
+
+/* ---------- the one-time intro ---------- */
+function runIntro(){
+  const el = document.getElementById("intro");
+  if (!el) return;
+  let seen = false;
+  try{ seen = localStorage.getItem("zabt.intro") === "1"; }catch(e){}
+  if (seen){ el.remove(); return; }
+  try{ localStorage.setItem("zabt.intro", "1"); }catch(e){}
+  const lg = document.getElementById("intro-logo");
+  const src = document.getElementById("lclogo");
+  if (lg && src){
+    const s = src.getAttribute("src");
+    if (s){ lg.src = s; lg.hidden = false; }
+  }
+  const nm = document.getElementById("intro-name");
+  if (nm) shuffleText(nm, SITE, 900);
+  el.hidden = false;
+  let done = false;
+  const finish = ()=>{
+    if (done) return; done = true;
+    el.classList.add("out");
+    setTimeout(()=>{ if (el.parentNode) el.remove(); }, 820);
+  };
+  el.addEventListener("click", finish);
+  setTimeout(finish, 1250);
+}
+
 async function boot(){
   applyLogo();
+  runIntro();
   const cv = document.getElementById("celvideo");
   if (cv){
     const box = document.getElementById("celvideoWrap");
@@ -1733,6 +1997,8 @@ async function boot(){
     if (isAdminUser) await loadAdminList();
   }
   render();
+  const brand = document.getElementById("brandname");
+  if (brand) setTimeout(()=>shuffleText(brand, SITE, 680), 260);
   if (admin && admin.access_token){
     if (isAdminUser && route === "admin") await loadAdmin();
     else if (!isAdminUser) await loadMine();
@@ -1742,17 +2008,16 @@ async function boot(){
 boot();
 
 /* ============================================================
-   BACKGROUND: a slow 3D solid turning over a field of drifting
-   points. Plain canvas, no library, ~30 fps, stops when the tab
-   is hidden and holds still when the system asks for less motion.
+   BACKGROUND: a 3D solid turning over a field of drifting points.
+   Plain canvas, no library, ~30 fps, stops when the tab is hidden.
+   It also answers the pointer and the scroll a little, so the page
+   feels alive rather than painted.
    ============================================================ */
 (function(){
   const cv = document.getElementById("bg3d");
   if (!cv || !cv.getContext) return;
   const ctx = cv.getContext("2d");
 
-  /* the solid always turns; a system that asks for less motion gets a
-     slower turn rather than a frozen page, because the page looked dead */
   const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const SPEED = reduce ? 0.45 : 1;
 
@@ -1770,29 +2035,39 @@ boot();
   const dist = (a,b)=>Math.sqrt(Math.pow(a[0]-b[0],2)+Math.pow(a[1]-b[1],2)+Math.pow(a[2]-b[2],2));
   let shortest = 9;
   for (let i=0;i<V.length;i++) for (let j=i+1;j<V.length;j++) shortest = Math.min(shortest, dist(V[i],V[j]));
-  const EDGES = [];
-  const isEdge = {};
-  for (let i=0;i<V.length;i++) for (let j=i+1;j<V.length;j++) if (dist(V[i],V[j]) < shortest*1.06){ EDGES.push([i,j]); isEdge[i+"-"+j] = true; isEdge[j+"-"+i] = true; }
-
-  /* the 20 faces: every triple whose three sides are all edges */
+  const EDGES = [], isEdge = {};
+  for (let i=0;i<V.length;i++) for (let j=i+1;j<V.length;j++)
+    if (dist(V[i],V[j]) < shortest*1.06){ EDGES.push([i,j]); isEdge[i+"-"+j] = true; isEdge[j+"-"+i] = true; }
   const FACES = [];
   for (let i=0;i<V.length;i++) for (let j=i+1;j<V.length;j++) for (let k=j+1;k<V.length;k++)
     if (isEdge[i+"-"+j] && isEdge[j+"-"+k] && isEdge[i+"-"+k]) FACES.push([i,j,k]);
 
-  /* three rings in the three planes, so it reads as a gyroscope */
-  const RINGS = [[0,1,2],[1,2,0],[2,0,1]];
-  const RING_PTS = 72;
+  const RINGS = [0,1,2];
+  const RING_PTS = 44;
 
   /* ---- the field ---- */
-  const COUNT = (window.innerWidth < 640 ? 46 : 84);
+  const COUNT = (window.innerWidth < 640 ? 30 : 64);
   const pts = [];
   for (let i=0;i<COUNT;i++){
     pts.push({ x:(Math.random()*2-1)*1.5, y:(Math.random()*2-1)*1.5, z:(Math.random()*2-1)*1.5, s:0.4+Math.random()*1.2 });
   }
 
+  /* sparks that follow the finger or the pointer */
+  const sparks = [];
+  let sparkAt = 0;
+  window.addEventListener("pointermove", (e)=>{
+    if (sparks.length > 46) return;
+    const now = performance.now();
+    if (now - sparkAt < 42) return;
+    sparkAt = now;
+    sparks.push({ x:e.clientX, y:e.clientY, r:1.4 + Math.random()*2.6, life:1,
+                  vx:(Math.random()-0.5)*0.5, vy:-0.15 - Math.random()*0.55 });
+  }, { passive:true });
+
   const FOV = 3.1;
-  let w = 0, h = 0, cx = 0, cy = 0, scale = 200;
-  let rotY = 0.5, rotX = -0.32, last = 0, raf = 0, acc = 0;
+  let w = 0, h = 0, cx = 0, cy = 0, baseCy = 0, scale = 200;
+  let rotY = 0.5, rotX = -0.32, viewY = 0.5, viewX = -0.32;
+  let tiltY = 0, tiltX = 0, scrollShift = 0, last = 0, raf = 0;
 
   function resize(){
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1801,15 +2076,17 @@ boot();
     cv.width = Math.max(1, Math.round(w*dpr));
     cv.height = Math.max(1, Math.round(h*dpr));
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    cx = w*0.5; cy = h*(w < 640 ? 0.33 : 0.58);
-    scale = Math.min(w,h) * (w < 640 ? 0.44 : 0.40);
+    cx = w*0.5;
+    baseCy = h*(w < 640 ? 0.33 : 0.58);
+    cy = baseCy;
+    scale = Math.min(w,h) * (w < 640 ? 0.48 : 0.44);
   }
 
   function project(p){
-    const cy1 = Math.cos(rotY), sy1 = Math.sin(rotY);
+    const cy1 = Math.cos(viewY), sy1 = Math.sin(viewY);
     const x1 =  p[0]*cy1 + p[2]*sy1;
     const z1 = -p[0]*sy1 + p[2]*cy1;
-    const cx1 = Math.cos(rotX), sx1 = Math.sin(rotX);
+    const cx1 = Math.cos(viewX), sx1 = Math.sin(viewX);
     const y1 =  p[1]*cx1 - z1*sx1;
     const z2 =  p[1]*sx1 + z1*cx1;
     const k = FOV / (FOV + z2);
@@ -1828,36 +2105,63 @@ boot();
     raf = 0;
     const dt = Math.min(60, now - (last || now));
     last = now;
+    /* this is a slow background: 24 fps is plenty and keeps the phone cool */
+    if (dt < 34){ if (!document.hidden) raf = requestAnimationFrame(frame); return; }
 
-    {
-      rotY += dt * 0.00026 * SPEED;
-      rotX += dt * 0.00010 * SPEED;
-      const dz = dt * 0.00006 * SPEED;
-      for (let i=0;i<pts.length;i++){
-        pts[i].z += dz;
-        if (pts[i].z > 1.7) pts[i].z = -1.7;
-      }
+    rotY += dt * 0.00026 * SPEED;
+    rotX += dt * 0.00010 * SPEED;
+    const dz = dt * 0.00006 * SPEED;
+    for (let i=0;i<pts.length;i++){
+      pts[i].z += dz;
+      if (pts[i].z > 1.7) pts[i].z = -1.7;
     }
+
+    /* the object answers the pointer and the scroll, gently */
+    const sy = window.scrollY || window.pageYOffset || 0;
+    const wantShift = Math.max(-70, Math.min(70, sy * 0.055));
+    scrollShift += (wantShift - scrollShift) * 0.08;
+    cy = baseCy - scrollShift;
+    viewY = rotY + tiltY;
+    viewX = rotX + tiltX;
 
     ctx.clearRect(0, 0, w, h);
 
-    /* points first, behind the solid */
+    for (let i=sparks.length-1;i>=0;i--){
+      const s = sparks[i];
+      s.life -= dt / 620;
+      if (s.life <= 0){ sparks.splice(i,1); continue; }
+      s.x += s.vx * dt / 16; s.y += s.vy * dt / 16;
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(150,165,255," + (s.life*0.5).toFixed(3) + ")";
+      ctx.arc(s.x, s.y, s.r*s.life + 0.4, 0, 6.2832);
+      ctx.fill();
+    }
+
+    const buckets = [[], [], []];
     for (let i=0;i<pts.length;i++){
       const p = pts[i];
       const q = project([p.x, p.y, p.z]);
       const depth = Math.max(0, Math.min(1, (q[2] - 0.55) / 0.75));
-      const alpha = 0.04 + depth * 0.20;
+      const b = depth < 0.34 ? 0 : depth < 0.67 ? 1 : 2;
+      buckets[b].push([q[0], q[1], p.s * (0.6 + depth)]);
+    }
+    const alphas = [0.06, 0.14, 0.24];
+    for (let b=0;b<3;b++){
+      if (!buckets[b].length) continue;
       ctx.beginPath();
-      ctx.fillStyle = "rgba(120,140,255," + alpha.toFixed(3) + ")";
-      ctx.arc(q[0], q[1], p.s * (0.6 + depth), 0, 6.2832);
+      for (let i=0;i<buckets[b].length;i++){
+        const q = buckets[b][i];
+        ctx.moveTo(q[0] + q[2], q[1]);
+        ctx.arc(q[0], q[1], q[2], 0, 6.2832);
+      }
+      ctx.fillStyle = "rgba(120,140,255," + alphas[b] + ")";
       ctx.fill();
     }
 
-    /* rings */
     for (let r=0;r<RINGS.length;r++){
       ctx.beginPath();
       for (let i=0;i<=RING_PTS;i++){
-        const q = project(ringPoint(RINGS[r][0], i/RING_PTS));
+        const q = project(ringPoint(RINGS[r], i/RING_PTS));
         if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]);
       }
       ctx.strokeStyle = "rgba(91,108,255,0.07)";
@@ -1865,12 +2169,11 @@ boot();
       ctx.stroke();
     }
 
-    /* the solid: shaded faces first, back to front */
     const faceList = [];
     for (let f=0;f<FACES.length;f++){
       const A = project(V[FACES[f][0]]), B = project(V[FACES[f][1]]), C = project(V[FACES[f][2]]);
       const area = (B[0]-A[0])*(C[1]-A[1]) - (C[0]-A[0])*(B[1]-A[1]);
-      if (area <= 0) continue;                       /* facing away */
+      if (area <= 0) continue;
       faceList.push({ A:A, B:B, C:C, z:(A[2]+B[2]+C[2])/3 });
     }
     faceList.sort((m,n)=>m.z-n.z);
@@ -1884,14 +2187,20 @@ boot();
       ctx.fill();
     }
 
-    for (let e=0;e<EDGES.length;e++){
-      const a = project(V[EDGES[e][0]]), b = project(V[EDGES[e][1]]);
-      const depth = Math.max(0, Math.min(1, ((a[2]+b[2])/2 - 0.6) / 0.8));
+    for (let pass=0;pass<2;pass++){
       ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.strokeStyle = "rgba(122,138,255," + (0.045 + depth*0.18).toFixed(3) + ")";
-      ctx.lineWidth = 0.9 + depth*0.6;
+      let any = false;
+      for (let e=0;e<EDGES.length;e++){
+        const a = project(V[EDGES[e][0]]), b = project(V[EDGES[e][1]]);
+        const depth = Math.max(0, Math.min(1, ((a[2]+b[2])/2 - 0.6) / 0.8));
+        if ((depth >= 0.5) !== (pass === 1)) continue;
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        any = true;
+      }
+      if (!any) continue;
+      ctx.strokeStyle = pass ? "rgba(122,138,255,0.21)" : "rgba(122,138,255,0.055)";
+      ctx.lineWidth = pass ? 1.4 : 0.9;
       ctx.stroke();
     }
     for (let i=0;i<V.length;i++){
@@ -1911,6 +2220,14 @@ boot();
 
   window.addEventListener("resize", ()=>{ resize(); kick(); }, { passive:true });
   document.addEventListener("visibilitychange", ()=>{ if (document.hidden) stop(); else kick(); });
+
+  if (!reduce){
+    window.addEventListener("pointermove", (e)=>{
+      if (e.pointerType === "touch") return;
+      tiltY = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 0.55;
+      tiltX = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 0.35;
+    }, { passive:true });
+  }
 
   resize();
   kick();
