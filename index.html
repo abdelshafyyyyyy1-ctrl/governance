@@ -379,57 +379,19 @@ const DOCS = {
   IGT:{ apd:IGV_APD, rea:IGV_REA, fin:IGT_FIN, post:["LDA"] }
 };
 
-const REFLABEL = { arrival:"arrival", start:"start", apd:"approval" };
-const RULES = {
-  "Entry Stamp":                    { ref:"arrival", limit:d=>add(d.arrival,3),    ok:"Within 3 days of arrival",            bad:"More than 3 days after arrival" },
-  "Flight Ticket":                  { ref:"start",   limit:d=>add(d.start,-20),    ok:"At least 20 days before realization", bad:"Less than 20 days before realization" },
-  "Health Insurance":               { ref:"start",   limit:d=>add(d.start,-20),    ok:"At least 20 days before realization", bad:"Less than 20 days before realization" },
-  "OPS Invitation":                 { ref:"arrival", limit:d=>add(d.arrival,-7),   ok:"At least 7 days before travel",       bad:"Less than 7 days before travel" },
-  "IPS Invitations":                { ref:"arrival", limit:d=>add(d.arrival,1),    ok:"Within 36 hours of arrival",          bad:"Later than 36 hours after arrival" },
-  "PGS":                            { ref:"apd",     limit:d=>add(d.apd,14),       ok:"Within 2 weeks of approval",          bad:"Later than 2 weeks after approval" },
-  "LDA":                            { ref:"apd",     limit:d=>add(d.apd,14),       ok:"Within 2 weeks of approval",          bad:"Later than 2 weeks after approval" },
-  "Communication 10 Days Before Arrival":        { ref:"arrival", win:d=>[add(d.arrival,-15),add(d.arrival,-10)], ok:"Inside the 15 to 10 day window", bad:"Outside the 15 to 10 day window" },
-  "Communication Within 24 Hours After Arrival": { ref:"arrival", win:d=>[d.arrival,add(d.arrival,1)],            ok:"Within 24 hours of arrival",     bad:"Later than 24 hours after arrival" }
-};
-
 /* ---------- helpers ---------- */
 const $  = (s,r) => (r||document).querySelector(s);
 const $$ = (s,r) => Array.prototype.slice.call((r||document).querySelectorAll(s));
 const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-const DAY = 86400000;
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 function D(s){ if(!s) return null; const p=String(s).split("-").map(Number); if(p.length<3||!p[0]) return null; return new Date(Date.UTC(p[0],p[1]-1,p[2],12)); }
-function iso(d){ return d? d.toISOString().slice(0,10) : ""; }
-function add(d,n){ return new Date(d.getTime()+n*DAY); }
 function todayD(){ const n=new Date(); return new Date(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate(),12)); }
 function fmtD(d){ return d? d.getUTCDate()+" "+MON[d.getUTCMonth()]+" "+d.getUTCFullYear() : "—"; }
-function fmtS(d){ return d? d.getUTCDate()+" "+MON[d.getUTCMonth()] : "—"; }
 function stageLabel(k){ return (STAGES.filter(s=>s.k===k)[0]||{}).label || k; }
 function docsFor(fn, stage){ return (DOCS[fn] && DOCS[fn][stage]) || []; }
 function bytes(n){ return n>1048576 ? (n/1048576).toFixed(1)+" MB" : Math.max(1,Math.round(n/1024))+" KB"; }
 function slug(s){ return String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40) || "doc"; }
 function uuid(){ return (crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==="x"?r:(r&0x3|0x8)).toString(16);})); }
-
-function datesFrom(obj){
-  const o = obj || {};
-  return { apd:D(o.apd), arrival:D(o.arrival), start:D(o.start), end:D(o.end) };
-}
-function check(name, dateStr, d4){
-  const R = RULES[name];
-  if (!R) return null;
-  const ref = d4[R.ref];
-  if (!ref) return { state:"need", msg:"Add the "+REFLABEL[R.ref]+" date to check this one" };
-  const d = D(dateStr);
-  if (!d) return null;
-  if (R.win){
-    const w = R.win(d4), a=w[0], b=w[1];
-    const ok = d>=a && d<=b;
-    return { state: ok?"ok":"late", msg:(ok?R.ok:R.bad)+" · window "+fmtS(a)+" to "+fmtS(b) };
-  }
-  const lim = R.limit(d4);
-  const ok = d.getTime() <= lim.getTime();
-  return { state: ok?"ok":"late", msg:(ok?R.ok:R.bad)+" · limit "+fmtD(lim) };
-}
 
 /* ---------- toast / modal ---------- */
 let toastT=null;
@@ -512,6 +474,10 @@ let admin = null;
 
 function loadSessions(){
   try{ admin = JSON.parse(localStorage.getItem("zabt.admin")||"null"); }catch(e){ admin = null; }
+  if (admin && admin.access_token){
+    if (!admin.uid) admin.uid = uidFromToken(admin.access_token);
+    if (!admin.uid){ admin = null; saveAdmin(null); }
+  }
 }
 function saveAdmin(s){ admin = s; try{ localStorage.setItem("zabt.admin", JSON.stringify(s||null)); }catch(e){} }
 function isAdmin(){ return !!(admin && admin.access_token); }
@@ -564,6 +530,19 @@ function ensurePdfLib(){
   return pdfLibPromise;
 }
 
+/* The account id, read straight out of the signed-in token. The page needs it
+   to file an upload under the right folder, and it must never depend on an old
+   stored session that predates accounts. */
+function uidFromToken(tok){
+  try{
+    const part = String(tok || "").split(".")[1];
+    if (!part) return null;
+    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
+    const payload = JSON.parse(json);
+    return payload && payload.sub ? payload.sub : null;
+  }catch(e){ return null; }
+}
+
 function sessionFrom(r){
   const u = r.user || {};
   return {
@@ -571,7 +550,7 @@ function sessionFrom(r){
     refresh_token: r.refresh_token,
     expires_at: Date.now() + ((r.expires_in||3600)*1000),
     email: u.email || null,
-    uid: u.id || null,
+    uid: u.id || uidFromToken(r.access_token),
     name: (u.user_metadata && u.user_metadata.full_name) || null
   };
 }
@@ -582,7 +561,9 @@ async function ensureAdmin(){
   if (!admin.refresh_token) return false;
   try{
     const r = await http("/auth/v1/token?grant_type=refresh_token", { method:"POST", body:{ refresh_token: admin.refresh_token } });
-    const ns = sessionFrom(r); ns.email = ns.email || admin.email;
+    const ns = sessionFrom(r);
+    ns.email = ns.email || admin.email;
+    ns.uid = ns.uid || admin.uid || uidFromToken(ns.access_token);
     saveAdmin(ns);
     return true;
   }catch(e){ saveAdmin(null); return false; }
@@ -635,18 +616,34 @@ async function restPatch(path, body){
 /* Files live in a folder named after the account, and the bucket rules only
    let an account write into its own folder. The admin can read all of them. */
 async function uploadFile(file, docName){
-  const folder = (admin && admin.uid) || "member";
+  if (!(admin && admin.access_token)) throw new Error("Sign in again to send files.");
+  if (!admin.uid) admin.uid = uidFromToken(admin.access_token);
+  if (!admin.uid){
+    await ensureAdmin();
+    admin.uid = (admin && admin.uid) || uidFromToken(admin.access_token);
+  }
+  const folder = admin && admin.uid;
+  if (!folder) throw new Error("Your sign-in could not be matched to an account. Sign out, sign in again, and send the files once more.");
   const ext = (file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"");
   const path = folder + "/" + uuid() + "/" + slug(docName) + "-" + Math.random().toString(36).slice(2,6) + "." + ext;
-  const res = await fetch(CFG.url + "/storage/v1/object/" + CFG.bucket + "/" + path, {
+  const put = ()=>fetch(CFG.url + "/storage/v1/object/" + CFG.bucket + "/" + path, {
     method:"POST",
     headers:{ apikey:CFG.key, Authorization:"Bearer "+((admin&&admin.access_token)||""), "Content-Type": file.type || "application/octet-stream", "x-upsert":"false" },
     body: file
   });
+  let res = await put();
+  if (!res.ok && (res.status === 400 || res.status === 401 || res.status === 403)){
+    // the session may have rotated under us: refresh once and try the same file again
+    await ensureAdmin();
+    res = await put();
+  }
   if (!res.ok){
     const t = await res.text();
     let m = "upload failed";
     try{ m = JSON.parse(t).message || m; }catch(e){}
+    if (/row-level security|unauthorized|jwt/i.test(m)){
+      m = "The database refused the file for this account. Sign out, sign in again, then send it once more.";
+    }
     throw new Error(m);
   }
   return { path, name:file.name, type:file.type||"application/octet-stream", size:file.size };
@@ -677,18 +674,15 @@ let isAdminUser = false;
 function loadLocal(){
   try{
     const t = localStorage.getItem("zabt.theme"); if (t) S.theme = t;
-    const d = localStorage.getItem("zabt.dates"); if (d) S.dates = Object.assign(S.dates, JSON.parse(d));
   }catch(e){}
 }
 function saveLocal(){
   try{
     localStorage.setItem("zabt.theme", S.theme);
-    localStorage.setItem("zabt.dates", JSON.stringify(S.dates||{}));
   }catch(e){}
 }
 
-function draftDates(){ return datesFrom(S.dates); }
-function recOf(name){ return draft.docs[name] || { ready:false, date:"", files:[] }; }
+function recOf(name){ return draft.docs[name] || { ready:false, files:[] }; }
 
 function adminNoteFor(name){
   const r = mySubs.filter(x=>x.fn===draft.fn && x.stage===draft.stage)[0];
@@ -698,13 +692,7 @@ function adminNoteFor(name){
 
 function memberRow(name){
   const rec = recOf(name);
-  const c = rec.ready ? check(name, rec.date, draftDates()) : null;
-  const late = c && c.state === "late";
-  const msg = c ? '<div class="msg '+(late?"late":"ok")+'">'+esc(c.msg)+"</div>"
-               : (c && c.state==="need" ? '<div class="msg mu">'+esc(c.msg)+"</div>" : "");
-  const dateInput = rec.ready && RULES[name]
-    ? '<input type="date" value="'+esc(rec.date||"")+'" data-setdate="'+esc(name)+'" aria-label="Date for '+esc(name)+'">'
-    : "";
+  const msg = "";
   const files = (rec.files||[]).map((f,i)=>
     '<span class="fchip"><span title="'+esc(f.name)+'">'+esc(f.name)+'</span>'+
       '<button data-rmfile="'+esc(name)+'" data-i="'+i+'" aria-label="Remove file">×</button></span>').join("");
@@ -713,14 +701,11 @@ function memberRow(name){
     ? '<div class="msg" style="color:var(--bad)">Admin: '+(rev.note ? esc(rev.note) : "send this one again")+"</div>"
     : "";
   return '<div class="row">'+
-    '<div><div class="nm">'+esc(name)+'</div>'+revLine+msg+
+    '<div><div class="nm">'+esc(name)+'</div>'+revLine+
       (files?'<div class="files">'+files+"</div>":"")+
     "</div>"+
-    '<div class="ctl">'+dateInput+
+    '<div class="ctl">'+
       '<label class="filebtn">+ File<input type="file" hidden multiple data-addfile="'+esc(name)+'"></label>'+
-      '<button class="mark-btn'+(rec.ready?" on":"")+(late?" late":"")+'" data-toggle="'+esc(name)+'" aria-pressed="'+rec.ready+'">'+
-        (rec.ready ? (late?"Late":"Ready") : "Missing")+
-      "</button>"+
     "</div>"+
   "</div>";
 }
@@ -735,11 +720,7 @@ function displayName(){
 function viewAuth(){
   const up = S.authMode === "up";
   return '<section class="card pad" style="max-width:470px;margin:26px auto 0">'+
-    '<div class="eyebrow">'+(up?"New account":"Members")+'</div>'+
-    '<h1 style="font-size:25px;margin:9px 0 6px">'+(up?"Create your account":"Sign in")+'</h1>'+
-    '<p class="lead">'+(up
-      ? "One account each. You will see your own submissions; the admin sees all of them."
-      : "Use the email and password of your account.")+'</p>'+
+    '<h1 style="font-size:25px;margin:2px 0 18px">'+(up?"Create your account":"Sign in")+'</h1>'+
     (up?'<div class="field" style="margin-top:16px"><label for="rn">Your name</label><input id="rn" type="text" placeholder="As on EXPA" autocomplete="name"></div>':"")+
     '<div class="field" style="margin-top:12px"><label for="em">Email</label>'+
       '<input id="em" type="email" placeholder="you@example.com" autocomplete="username" inputmode="email" autocapitalize="off"></div>'+
@@ -768,11 +749,11 @@ function viewMember(){
   }
 
   h += '<section class="card pad" style="margin-bottom:16px">'+
-    '<div class="eyebrow">Submit documents</div>'+
-    '<h1 style="font-size:23px;margin:9px 0 3px">Hello, '+esc(displayName())+'</h1>'+
-    '<p class="lead" style="margin-bottom:2px">'+esc(admin.email||"")+
-      ' · <a href="#" id="signoutlink">Sign out</a></p>'+
-    '<hr class="hr">'+
+    '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:18px">'+
+      '<h1 style="font-size:22px">'+esc(displayName())+'</h1>'+
+      '<span style="margin-left:auto;font-size:12.5px;color:var(--mu)">'+esc(admin.email||"")+
+        ' · <a href="#" id="signoutlink">Sign out</a></span>'+
+    '</div>'+
     '<div class="field"><label>Function</label><div class="chips">'+
       FUNCS.map(f=>'<button class="chip" data-fn="'+f+'" aria-pressed="'+(draft.fn===f)+'">'+f+"</button>").join("")+
     "</div></div>"+
@@ -780,22 +761,13 @@ function viewMember(){
       STAGES.map(s=>'<button class="chip" data-stage="'+s.k+'" aria-pressed="'+(draft.stage===s.k)+'">'+s.label+"</button>").join("")+
     "</div></div>";
 
-  if (!canList){
-    h += '<p class="hint">Pick a function and a stage and the document list appears here.</p>';
-  } else {
+  if (canList){
     const list = docsFor(draft.fn, draft.stage);
-    const ready = list.filter(n=>recOf(n).ready).length;
+    const ready = list.filter(n=>((recOf(n).files||[]).length)).length;
     h += '<hr class="hr">'+
-      '<details '+(S.dates&&(S.dates.arrival||S.dates.start||S.dates.apd)?"":"open")+' style="margin-bottom:6px">'+
-        '<summary style="cursor:pointer;font-size:12.5px;color:var(--mu);font-weight:600">Dates for the time checks (optional)</summary>'+
-        '<div class="dates">'+
-          dateField("Arrival","arrival")+dateField("Start (RE)","start")+dateField("End","end")+dateField("Approved on","apd")+
-        "</div>"+
-        '<p class="hint">Used only by the documents that carry a date. Leave them empty and those checks stay off.</p>'+
-      "</details>"+
       '<div style="display:flex;align-items:baseline;gap:10px;margin:10px 0 4px">'+
         '<div class="eyebrow">'+esc(draft.fn)+" · "+esc(stageLabel(draft.stage))+"</div>"+
-        '<div class="meter" style="margin-left:auto;width:150px"><div class="bar"><i data-w="'+(list.length?Math.round(ready/list.length*100):0)+'%"></i></div><span class="lbl">'+ready+" / "+list.length+" ready</span></div>"+
+        '<div class="meter" style="margin-left:auto;width:150px"><div class="bar"><i data-w="'+(list.length?Math.round(ready/list.length*100):0)+'%"></i></div><span class="lbl">'+ready+" / "+list.length+" files</span></div>"+
       "</div>"+
       '<div id="dlist">'+list.map(memberRow).join("")+"</div>"+
       '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;align-items:center">'+
@@ -807,10 +779,6 @@ function viewMember(){
 
   h += mySubmissionsCard();
   return h;
-}
-
-function dateField(label, key){
-  return '<div class="field"><label>'+esc(label)+'</label><input type="date" data-mdate="'+key+'" value="'+esc((S.dates&&S.dates[key])||"")+'"></div>';
 }
 
 function statusBadge(st){
@@ -846,7 +814,7 @@ function mySubmissionsCard(){
           return '<div class="person">'+
             '<div><div class="pn">'+esc(r.fn)+' · '+esc(stageLabel(r.stage))+" "+statusBadge(r.status)+"</div>"+
             '<div class="pm"><span>'+nDocs(r)+" marked</span>"+(files?'<span>· '+nFiles(files)+"</span>":"")+
-            '<span>· sent '+esc(fmtD(D((r.updated_at||"").slice(0,10))))+"</span></div>"+
+            "</div>"+
             (docLines(r))+
             (r.comment ? '<div class="msg" style="color:var(--tx2);margin-top:8px;font-size:13px">Admin note: '+esc(r.comment)+"</div>" : "")+
             (chips?'<div class="files" style="margin-top:8px">'+chips+"</div>":"")+
@@ -854,7 +822,7 @@ function mySubmissionsCard(){
             '<div class="pp"><button class="btn sm" data-open="'+esc(r.fn)+'|'+esc(r.stage)+'">'+(r.status==="wrong"?"Fix it":"Open")+"</button></div>"+
           "</div>";
         }).join("")+"</section>"
-      : '<section class="card empty">Nothing sent yet on this account. Submit a stage above and it shows up here with the admin\'s verdict.</section>');
+      : '<section class="card empty">Nothing sent yet.</section>');
 }
 
 async function loadMine(){
@@ -872,8 +840,8 @@ async function doSubmit(){
   if (!(admin && admin.access_token)){ toast("Sign in first."); return; }
   if (!draft.fn || !draft.stage){ toast("Pick a function and a stage."); return; }
   const list = docsFor(draft.fn, draft.stage);
-  const marked = list.filter(n=>recOf(n).ready);
-  if (!marked.length){ toast("Mark at least one document as ready."); return; }
+  const marked = list.filter(n=>((recOf(n).files||[]).length));
+  if (!marked.length){ toast("Attach at least one file first."); return; }
   if (!CONFIGURED){ toast("This copy is not connected to Supabase yet."); return; }
 
   busy = true; paintSubmit();
@@ -894,11 +862,11 @@ async function doSubmit(){
         files.push(up);
         f.path = up.path;
       }
-      out.push({ name:docName, ready:!!rec.ready, date:rec.date||"", files });
+      out.push({ name:docName, ready:files.length > 0, files });
     }
     stat("Saving…");
-    await rpc("submit_mine", { p_fn:draft.fn, p_stage:draft.stage, p_docs:out, p_dates:S.dates||{} });
-    const complete = out.length > 0 && out.every(d=>d.ready);
+    await rpc("submit_mine", { p_fn:draft.fn, p_stage:draft.stage, p_docs:out, p_dates:{} });
+    const complete = out.length > 0 && out.every(d=>d.files.length > 0);
     draft.docs = {};
     await loadMine();
     busy = false; render();
@@ -925,9 +893,8 @@ function openExisting(fn, stage){
   draft.fn = fn; draft.stage = stage; draft.docs = {};
   const row = mySubs.filter(r=>r.fn===fn && r.stage===stage)[0];
   if (row){
-    if (row.dates) S.dates = Object.assign(S.dates, row.dates);
     (row.docs||[]).forEach(d=>{
-      draft.docs[d.name] = { ready:!!d.ready, date:d.date||"", files:(d.files||[]).map(f=>Object.assign({},f)) };
+      draft.docs[d.name] = { ready:!!d.ready, files:(d.files||[]).map(f=>Object.assign({},f)) };
     });
   }
   window.scrollTo({top:0,behavior:"smooth"});
@@ -972,7 +939,7 @@ function countBy(f){
 function adminTable(){
   const rows = adminRows.filter(r=>adminFilter==="all"||r.status===adminFilter)
     .sort((a,b)=>(b.updated_at||"").localeCompare(a.updated_at||""));
-  if (!rows.length) return '<section class="card empty">Nothing here. '+(adminFilter==="pending"?"No submission is waiting for review.":"")+"</section>";
+  if (!rows.length) return '<section class="card empty">Nothing here.</section>';
   return '<section class="card" style="overflow:hidden"><div class="tblwrap"><table><thead><tr>'+
       "<th>Name</th><th>Function</th><th>Stage</th><th>Docs</th><th>Files</th><th>Status</th><th>Updated</th><th></th>"+
     "</tr></thead><tbody>"+
@@ -1034,7 +1001,7 @@ async function loadAdmin(){
 }
 
 function deriveStatus(docs){
-  const rel = (docs||[]).filter(d=>d.ready || (d.files||[]).length);
+  const rel = (docs||[]).filter(d=>(d.files||[]).length || d.ready);
   if (!rel.length) return "pending";
   if (rel.some(d=>d.verdict === "wrong")) return "wrong";
   if (rel.every(d=>d.verdict === "correct")) return "correct";
@@ -1046,31 +1013,26 @@ async function reviewModal(id){
   if (!row) return;
   const el = $("#modal");
   const docs = row.docs||[];
-  const d4 = datesFrom(row.dates||{});
   const verdictButtons = (name, v)=>'' +
     '<button class="btn sm vd'+(v==="correct"?" on ok":"")+'" data-vd="correct" data-doc="'+esc(name)+'">Correct</button>'+
     '<button class="btn sm vd'+(v==="wrong"?" on bad":"")+'" data-vd="wrong" data-doc="'+esc(name)+'">Wrong</button>';
 
   el.innerHTML = '<div class="sheet wide"><h3>'+esc(row.member_name)+" · "+esc(row.fn)+" · "+esc(stageLabel(row.stage))+"</h3>"+
-    '<div class="body">'+docs.filter(d=>d.ready).length+" of "+docs.length+" documents marked ready. <span id=\"rbadge\">"+statusBadge(deriveStatus(docs))+"</span>"+
+    '<div class="body"><span id="rbadge">'+statusBadge(deriveStatus(docs))+'</span>'+
       ' <span style="color:var(--mu)">· '+esc(row.member_email||"")+'</span></div>'+
-    '<p class="hint" style="margin:-6px 0 14px">Mark each document on its own. The submission follows: all correct means correct, any wrong means needs fixing.</p>'+
     '<div id="doclist">'+docs.map(d=>{
-      const c = d.ready ? check(d.name, d.date, d4) : null;
       const files = (d.files||[]).map((f,i)=>'<a class="fchip" data-signed="'+esc(f.path)+'" href="#" target="_blank" rel="noopener" style="text-decoration:none"><span>'+esc(f.name)+"</span></a>").join("");
       const note = d.note || "";
       return '<div class="row vrow" data-row="'+esc(d.name)+'">'+
         '<div><div class="nm">'+esc(d.name)+
-        (d.ready?' <span class="badge ok">ready</span>':' <span class="badge mu">missing</span>')+
-        (d.date?' <span class="badge mu">'+esc(d.date)+"</span>":"")+"</div>"+
-        (c&&c.state==="late"?'<div class="msg late">'+esc(c.msg)+"</div>":"")+
+        "</div>"+
         (files?'<div class="files">'+files+"</div>":"")+
         '<div class="vdrow">'+verdictButtons(d.name, d.verdict||"")+
           '<input class="vnote" data-note="'+esc(d.name)+'" type="text" placeholder="What is wrong with it?" value="'+esc(note)+'"'+(d.verdict==="wrong"?"":" hidden")+'>'+
         "</div></div>"+
       "</div>";
     }).join("")+"</div>"+
-    '<div class="field" style="margin-top:16px"><label>Overall note for the member (optional)</label>'+
+    '<div class="field" style="margin-top:16px"><label>Overall note</label>'+
       '<textarea id="cmt" placeholder="Anything that applies to the whole stage.">'+esc(row.comment||"")+"</textarea></div>"+
     '<div class="acts" style="margin-top:16px;justify-content:space-between">'+
       '<span style="display:flex;gap:8px">'+
@@ -1222,7 +1184,7 @@ async function mergeRows(rows){
     (r.docs||[]).forEach(d=>{
       const n = (d.files||[]).length;
       if (!n) return;
-      lines.push({ text: "  " + d.name + (d.date ? "  (" + d.date + ")" : "") + "  · " + n + (n===1?" file":" files") });
+      lines.push({ text: "  " + d.name + "  · " + n + (n===1?" file":" files") });
       fileCount += n;
     });
   });
@@ -1334,16 +1296,6 @@ document.addEventListener("change", async e=>{
     await loadMine(); render();
     return;
   }
-  if (t.dataset && t.dataset.mdate){
-    S.dates = S.dates || {};
-    S.dates[t.dataset.mdate] = t.value || "";
-    saveLocal(); render(); return;
-  }
-  if (t.dataset && t.dataset.setdate){
-    const rec = recOf(t.dataset.setdate);
-    rec.date = t.value; draft.docs[t.dataset.setdate] = rec;
-    render(); return;
-  }
   if (t.dataset && t.dataset.addfile){
     const name = t.dataset.addfile;
     const rec = recOf(name);
@@ -1367,16 +1319,6 @@ document.addEventListener("click", async e=>{
   const st = t.closest("[data-stage]");
   if (st){ draft.stage = st.dataset.stage; draft.docs = {}; render(); return; }
 
-  const tog = t.closest("[data-toggle]");
-  if (tog){
-    const name = tog.dataset.toggle;
-    const rec = recOf(name);
-    rec.ready = !rec.ready;
-    if (rec.ready && RULES[name] && !rec.date) rec.date = iso(todayD());
-    if (!rec.ready) rec.date = "";
-    draft.docs[name] = rec;
-    render(); return;
-  }
   const rm = t.closest("[data-rmfile]");
   if (rm){
     const rec = recOf(rm.dataset.rmfile);
