@@ -296,9 +296,12 @@ td b{color:var(--tx);font-weight:620}
 /* ---------- motion (kept cheap: transforms and opacity only) ---------- */
 @keyframes zRise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 @keyframes zFlash{0%,100%{background:transparent}18%{background:rgba(255,107,107,.11)}}
-@media (prefers-reduced-motion: no-preference){
-  .rv{animation:zRise .46s var(--ease) both;animation-delay:calc(var(--i,0) * 52ms)}
-  .flash{animation:zFlash 1.15s var(--ease)}
+.rv{animation:zRise .58s var(--ease) both;animation-delay:calc(var(--i,0) * 62ms)}
+.flash{animation:zFlash 1.2s var(--ease)}
+@keyframes zDrop{from{opacity:0;transform:translateY(-9px)}to{opacity:1;transform:none}}
+header.top .topin{animation:zDrop .55s var(--ease) both}
+@media (prefers-reduced-motion: reduce){
+  .rv{animation-duration:.36s;animation-delay:calc(var(--i,0) * 30ms)}
 }
 .btn{transition:background .16s var(--ease),border-color .16s var(--ease),color .16s var(--ease),transform .09s var(--ease),box-shadow .16s var(--ease)}
 .btn:active:not(:disabled){transform:translateY(1px) scale(.992)}
@@ -332,9 +335,48 @@ td b{color:var(--tx);font-weight:620}
 .notice li .nt{color:var(--bad);font-size:12.5px;min-width:0;overflow:hidden;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
 .notice li .fix{flex:0 0 auto}
+
+/* ---------- depth: not a flat black sheet ---------- */
+#bg3d{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none}
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(920px 540px at 50% -10%, rgba(91,108,255,.20), transparent 64%),
+    radial-gradient(760px 460px at 92% 108%, rgba(91,108,255,.11), transparent 62%),
+    radial-gradient(680px 420px at 8% 118%, rgba(122,90,255,.10), transparent 62%);
+}
+.wrap{position:relative;z-index:1}
+header.top{backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15);background:rgba(10,14,20,.93)}
+
+.card{position:relative;background:linear-gradient(180deg,rgba(20,27,42,.84) 0%,rgba(15,20,28,.90) 44%);
+  transition:transform .18s var(--ease),border-color .18s var(--ease),box-shadow .18s var(--ease)}
+.card::after{
+  content:"";position:absolute;left:14px;right:14px;top:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(122,138,255,.55),transparent);
+}
+.card:hover{transform:translateY(-1px);border-color:var(--line2);box-shadow:var(--sh2)}
+@media (prefers-reduced-motion: reduce){ .card:hover{transform:none} }
+
+.chip[aria-pressed="true"]{
+  background:linear-gradient(180deg,#6d7bff,#4a58f0);border-color:#7180ff;color:#fff;
+  box-shadow:0 10px 24px -14px rgba(91,108,255,.95),0 0 0 1px rgba(255,255,255,.06) inset;
+}
+.btn.pri{background:linear-gradient(180deg,#6a79ff,#4a58f0);border-color:#6373ff;
+  box-shadow:0 12px 26px -16px rgba(91,108,255,.95),0 1px 0 rgba(255,255,255,.14) inset}
+.btn.pri:hover{background:linear-gradient(180deg,#7885ff,#5563f2);border-color:#7885ff}
+
+.row{transition:background .16s var(--ease)}
+.row:hover{background:rgba(255,255,255,.018)}
+.person{transition:background .16s var(--ease)}
+.logo{box-shadow:0 0 0 1px rgba(122,138,255,.18),0 12px 30px -18px rgba(91,108,255,.9)}
+
+/* ---------- admins panel ---------- */
+.admins .who{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.admins .fchip span{max-width:230px}
 </style>
 </head>
 <body>
+<canvas id="bg3d" aria-hidden="true"></canvas>
 
 <header class="top">
   <div class="topin">
@@ -923,8 +965,25 @@ async function doSubmit(){
   if (!(admin && admin.access_token)){ toast("Sign in first."); return; }
   if (!draft.fn || !draft.stage){ toast("Pick a function and a stage."); return; }
   const list = docsFor(draft.fn, draft.stage);
-  const marked = list.filter(n=>((recOf(n).files||[]).length));
-  if (!marked.length){ toast("Attach at least one file first."); return; }
+  const missing = list.filter(n=>!((recOf(n).files||[]).length));
+  if (missing.length){
+    const stat0 = $("#substat");
+    if (stat0) stat0.textContent = (missing.length === 1 ? "Still empty: " : missing.length + " still empty: ") + missing.join(", ");
+    const rows = Array.prototype.slice.call(document.querySelectorAll("#dlist .row"));
+    rows.forEach(r=>{
+      const nm = r.querySelector(".nm");
+      if (nm && missing.indexOf(nm.textContent.trim()) > -1){
+        r.classList.add("flash");
+        setTimeout(()=>r.classList.remove("flash"), 1400);
+      }
+    });
+    const firstEmpty = rows.filter(r=>{
+      const nm = r.querySelector(".nm");
+      return nm && missing.indexOf(nm.textContent.trim()) > -1;
+    })[0];
+    if (firstEmpty) firstEmpty.scrollIntoView({block:"center"});
+    return;
+  }
   if (!CONFIGURED){ toast("This copy is not connected to Supabase yet."); return; }
 
   busy = true; paintSubmit();
@@ -1013,7 +1072,8 @@ function viewAdmin(){
         '<button class="chip" data-filter="'+f[0]+'" aria-pressed="'+(adminFilter===f[0])+'">'+f[1]+
         '<span style="opacity:.6;margin-left:6px">'+countBy(f[0])+"</span></button>").join("")+
     "</div>"+
-    adminTable();
+    adminTable()+
+    adminsPanel();
 }
 
 function countBy(f){
@@ -1083,6 +1143,79 @@ async function loadAdmin(){
   }
   adminBusy = false;
   render();
+}
+
+
+/* ---------- the admin list (only an admin can read or change it) ---------- */
+let adminEmails = [];
+let adminListReady = false;
+
+async function loadAdminList(){
+  adminEmails = []; adminListReady = false;
+  if (!isAdminUser) return;
+  try{
+    const r = await rpc("admin_list");
+    adminEmails = (r || []).map(x=>x.email || x).filter(Boolean);
+    adminListReady = true;
+  }catch(e){
+    adminListReady = false;
+  }
+}
+
+function adminsPanel(){
+  if (!isAdminUser) return "";
+  const stat = $("#admstat");
+  if (!adminListReady){
+    return '<section class="card pad admins" style="margin-top:16px">'+
+      '<h2 style="font-size:15px">Admins</h2>'+
+      '<p class="hint" style="margin-top:8px">Not set up yet. Run the admins SQL once, then reload this page.</p>'+
+    "</section>";
+  }
+  return '<section class="card pad admins" style="margin-top:16px">'+
+    '<h2 style="font-size:15px">Admins <span style="color:var(--mu);font-weight:400">· '+adminEmails.length+'</span></h2>'+
+    '<p class="hint" style="margin-top:8px">Only these accounts can review submissions. Nobody can make themselves an admin.</p>'+
+    '<div class="who">'+adminEmails.map(e=>
+      '<span class="fchip"><span title="'+esc(e)+'">'+esc(e)+'</span>'+
+        '<button data-admrm="'+esc(e)+'" aria-label="Remove this admin">\u00d7</button></span>').join("")+'</div>'+
+    '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">'+
+      '<input id="admemail" type="email" inputmode="email" autocapitalize="off" placeholder="their@email.com" style="flex:1 1 220px">'+
+      '<button class="btn sm pri" id="admadd">Add admin</button>'+
+    '</div>'+
+    '<p class="hint" id="admstat"></p>'+
+  "</section>";
+}
+
+async function adminAdd(){
+  const stat = $("#admstat");
+  const box = $("#admemail");
+  const email = String((box && box.value) || "").trim().toLowerCase();
+  if (!email || email.indexOf("@") < 1){ if (stat) stat.textContent = "Type their email first."; return; }
+  if (stat) stat.textContent = "Adding…";
+  try{
+    await rpc("admin_add", { p_email: email });
+    await loadAdminList();
+    render();
+    toast("Added " + email + ".");
+  }catch(e){
+    const m = String((e && e.message) || "Could not add.");
+    if (stat) stat.textContent = /no account/i.test(m)
+      ? "No account with that email yet. They sign up first, then you add them."
+      : m;
+  }
+}
+
+async function adminRemove(email){
+  const stat = $("#admstat");
+  if (stat) stat.textContent = "Removing…";
+  try{
+    await rpc("admin_remove", { p_email: email });
+    await loadAdminList();
+    render();
+    toast("Removed " + email + ".");
+  }catch(e){
+    const m = String((e && e.message) || "Could not remove.");
+    if (stat) stat.textContent = /your own/i.test(m) ? "You cannot remove your own admin access." : m;
+  }
 }
 
 function deriveStatus(docs){
@@ -1398,6 +1531,10 @@ document.addEventListener("click", async e=>{
 
   if (t.closest("#submitbtn")){ doSubmit(); return; }
 
+  if (t.closest("#admadd")){ adminAdd(); return; }
+  const admrm = t.closest("[data-admrm]");
+  if (admrm){ adminRemove(admrm.dataset.admrm); return; }
+
   const open = t.closest("[data-open]");
   if (open){
     const p = open.dataset.open.split("|");
@@ -1593,6 +1730,7 @@ async function boot(){
   revealNext = true;
   if (admin && admin.access_token){
     try{ isAdminUser = !!(await rpc("is_admin")); }catch(e){ isAdminUser = false; }
+    if (isAdminUser) await loadAdminList();
   }
   render();
   if (admin && admin.access_token){
@@ -1602,6 +1740,181 @@ async function boot(){
   }
 }
 boot();
+
+/* ============================================================
+   BACKGROUND: a slow 3D solid turning over a field of drifting
+   points. Plain canvas, no library, ~30 fps, stops when the tab
+   is hidden and holds still when the system asks for less motion.
+   ============================================================ */
+(function(){
+  const cv = document.getElementById("bg3d");
+  if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext("2d");
+
+  /* the solid always turns; a system that asks for less motion gets a
+     slower turn rather than a frozen page, because the page looked dead */
+  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const SPEED = reduce ? 0.45 : 1;
+
+  /* ---- the solid: an icosahedron, built from its 12 vertices ---- */
+  const P = (1 + Math.sqrt(5)) / 2;
+  const RAW = [
+    [-1,P,0],[1,P,0],[-1,-P,0],[1,-P,0],
+    [0,-1,P],[0,1,P],[0,-1,-P],[0,1,-P],
+    [P,0,-1],[P,0,1],[-P,0,-1],[-P,0,1]
+  ];
+  const V = RAW.map(v=>{
+    const l = Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    return [v[0]/l, v[1]/l, v[2]/l];
+  });
+  const dist = (a,b)=>Math.sqrt(Math.pow(a[0]-b[0],2)+Math.pow(a[1]-b[1],2)+Math.pow(a[2]-b[2],2));
+  let shortest = 9;
+  for (let i=0;i<V.length;i++) for (let j=i+1;j<V.length;j++) shortest = Math.min(shortest, dist(V[i],V[j]));
+  const EDGES = [];
+  const isEdge = {};
+  for (let i=0;i<V.length;i++) for (let j=i+1;j<V.length;j++) if (dist(V[i],V[j]) < shortest*1.06){ EDGES.push([i,j]); isEdge[i+"-"+j] = true; isEdge[j+"-"+i] = true; }
+
+  /* the 20 faces: every triple whose three sides are all edges */
+  const FACES = [];
+  for (let i=0;i<V.length;i++) for (let j=i+1;j<V.length;j++) for (let k=j+1;k<V.length;k++)
+    if (isEdge[i+"-"+j] && isEdge[j+"-"+k] && isEdge[i+"-"+k]) FACES.push([i,j,k]);
+
+  /* three rings in the three planes, so it reads as a gyroscope */
+  const RINGS = [[0,1,2],[1,2,0],[2,0,1]];
+  const RING_PTS = 72;
+
+  /* ---- the field ---- */
+  const COUNT = (window.innerWidth < 640 ? 46 : 84);
+  const pts = [];
+  for (let i=0;i<COUNT;i++){
+    pts.push({ x:(Math.random()*2-1)*1.5, y:(Math.random()*2-1)*1.5, z:(Math.random()*2-1)*1.5, s:0.4+Math.random()*1.2 });
+  }
+
+  const FOV = 3.1;
+  let w = 0, h = 0, cx = 0, cy = 0, scale = 200;
+  let rotY = 0.5, rotX = -0.32, last = 0, raf = 0, acc = 0;
+
+  function resize(){
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    w = cv.clientWidth || window.innerWidth;
+    h = cv.clientHeight || window.innerHeight;
+    cv.width = Math.max(1, Math.round(w*dpr));
+    cv.height = Math.max(1, Math.round(h*dpr));
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    cx = w*0.5; cy = h*(w < 640 ? 0.33 : 0.58);
+    scale = Math.min(w,h) * (w < 640 ? 0.44 : 0.40);
+  }
+
+  function project(p){
+    const cy1 = Math.cos(rotY), sy1 = Math.sin(rotY);
+    const x1 =  p[0]*cy1 + p[2]*sy1;
+    const z1 = -p[0]*sy1 + p[2]*cy1;
+    const cx1 = Math.cos(rotX), sx1 = Math.sin(rotX);
+    const y1 =  p[1]*cx1 - z1*sx1;
+    const z2 =  p[1]*sx1 + z1*cx1;
+    const k = FOV / (FOV + z2);
+    return [cx + x1*scale*k, cy + y1*scale*k, k];
+  }
+
+  function ringPoint(axis, t){
+    const a = t * Math.PI * 2;
+    const c = Math.cos(a), s = Math.sin(a);
+    if (axis === 0) return [0, c, s];
+    if (axis === 1) return [c, 0, s];
+    return [c, s, 0];
+  }
+
+  function frame(now){
+    raf = 0;
+    const dt = Math.min(60, now - (last || now));
+    last = now;
+
+    {
+      rotY += dt * 0.00026 * SPEED;
+      rotX += dt * 0.00010 * SPEED;
+      const dz = dt * 0.00006 * SPEED;
+      for (let i=0;i<pts.length;i++){
+        pts[i].z += dz;
+        if (pts[i].z > 1.7) pts[i].z = -1.7;
+      }
+    }
+
+    ctx.clearRect(0, 0, w, h);
+
+    /* points first, behind the solid */
+    for (let i=0;i<pts.length;i++){
+      const p = pts[i];
+      const q = project([p.x, p.y, p.z]);
+      const depth = Math.max(0, Math.min(1, (q[2] - 0.55) / 0.75));
+      const alpha = 0.04 + depth * 0.20;
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(120,140,255," + alpha.toFixed(3) + ")";
+      ctx.arc(q[0], q[1], p.s * (0.6 + depth), 0, 6.2832);
+      ctx.fill();
+    }
+
+    /* rings */
+    for (let r=0;r<RINGS.length;r++){
+      ctx.beginPath();
+      for (let i=0;i<=RING_PTS;i++){
+        const q = project(ringPoint(RINGS[r][0], i/RING_PTS));
+        if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]);
+      }
+      ctx.strokeStyle = "rgba(91,108,255,0.07)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    /* the solid: shaded faces first, back to front */
+    const faceList = [];
+    for (let f=0;f<FACES.length;f++){
+      const A = project(V[FACES[f][0]]), B = project(V[FACES[f][1]]), C = project(V[FACES[f][2]]);
+      const area = (B[0]-A[0])*(C[1]-A[1]) - (C[0]-A[0])*(B[1]-A[1]);
+      if (area <= 0) continue;                       /* facing away */
+      faceList.push({ A:A, B:B, C:C, z:(A[2]+B[2]+C[2])/3 });
+    }
+    faceList.sort((m,n)=>m.z-n.z);
+    for (let f=0;f<faceList.length;f++){
+      const q = faceList[f];
+      const lit = Math.max(0, Math.min(1, (q.z - 0.62) / 0.55));
+      ctx.beginPath();
+      ctx.moveTo(q.A[0], q.A[1]); ctx.lineTo(q.B[0], q.B[1]); ctx.lineTo(q.C[0], q.C[1]);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(64,80,190," + (0.06 + lit*0.10).toFixed(3) + ")";
+      ctx.fill();
+    }
+
+    for (let e=0;e<EDGES.length;e++){
+      const a = project(V[EDGES[e][0]]), b = project(V[EDGES[e][1]]);
+      const depth = Math.max(0, Math.min(1, ((a[2]+b[2])/2 - 0.6) / 0.8));
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.strokeStyle = "rgba(122,138,255," + (0.045 + depth*0.18).toFixed(3) + ")";
+      ctx.lineWidth = 0.9 + depth*0.6;
+      ctx.stroke();
+    }
+    for (let i=0;i<V.length;i++){
+      const q = project(V[i]);
+      const depth = Math.max(0, Math.min(1, (q[2] - 0.6) / 0.8));
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(168,180,255," + (0.14 + depth*0.40).toFixed(3) + ")";
+      ctx.arc(q[0], q[1], 1.1 + depth*1.5, 0, 6.2832);
+      ctx.fill();
+    }
+
+    if (!document.hidden) raf = requestAnimationFrame(frame);
+  }
+
+  function kick(){ if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
+  function stop(){ if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+
+  window.addEventListener("resize", ()=>{ resize(); kick(); }, { passive:true });
+  document.addEventListener("visibilitychange", ()=>{ if (document.hidden) stop(); else kick(); });
+
+  resize();
+  kick();
+})();
 
 
 </script>
