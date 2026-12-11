@@ -72,6 +72,8 @@ body::after{
 @keyframes drift{from{background-position:0 0}to{background-position:0 240px}}
 @media(max-width:980px){.column{display:none}}
 ::selection{background:rgba(214,178,96,.32);color:var(--tx)}
+a{color:var(--gold2);text-decoration:none}
+a:hover{text-decoration:underline}
 h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.015em;line-height:1.16}
 p{margin:0}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -729,11 +731,14 @@ async function http(path, opts){
 }
 
 function sessionFrom(r){
+  const u = r.user || {};
   return {
     access_token: r.access_token,
     refresh_token: r.refresh_token,
     expires_at: Date.now() + ((r.expires_in||3600)*1000),
-    email: (r.user && r.user.email) || null
+    email: u.email || null,
+    uid: u.id || null,
+    name: (u.user_metadata && u.user_metadata.full_name) || null
   };
 }
 
@@ -751,28 +756,57 @@ async function ensureAdmin(){
 
 async function adminLogin(email, password){
   const r = await http("/auth/v1/token?grant_type=password", { method:"POST", body:{ email, password } });
-  const s = sessionFrom(r); s.email = email;
+  const s = sessionFrom(r); s.email = s.email || email;
   saveAdmin(s);
   return s;
 }
-function adminLogout(){ saveAdmin(null); }
 
-async function rpc(fn, args){ return http("/rest/v1/rpc/"+fn, { method:"POST", body:args }); }
+/* Create an account. Supabase hands back a session when email confirmation is
+   off, and just a user when it is on. Either way the account exists. */
+async function memberSignup(name, email, password){
+  const r = await http("/auth/v1/signup", { method:"POST", body:{ email, password, data:{ full_name:name } } });
+  if (r && r.access_token){ const s = sessionFrom(r); saveAdmin(s); return { session:s }; }
+  return { pending:true };
+}
+
+async function signOut(){
+  try{ if (admin && admin.access_token) await http("/auth/v1/logout", { method:"POST", token:admin.access_token }); }catch(e){}
+  saveAdmin(null);
+  isAdminUser = false;
+  mySubs = [];
+  draft.fn = ""; draft.stage = ""; draft.docs = {};
+}
+
+/* After any sign-in: find out whether this account is the admin. */
+async function afterSignIn(){
+  try{ isAdminUser = !!(await rpc("is_admin")); }catch(e){ isAdminUser = false; }
+  draft.fn = ""; draft.stage = ""; draft.docs = {};
+  if (isAdminUser){
+    if (location.hash !== "#admin") location.hash = "admin";
+    await loadAdmin();
+  } else {
+    if (location.hash === "#admin") location.hash = "";
+    await loadMine();
+  }
+  parseRoute();
+  render();
+}
+
+async function rpc(fn, args){ return http("/rest/v1/rpc/"+fn, { method:"POST", body:args, token: admin && admin.access_token }); }
 async function restGet(path, token){ return http("/rest/v1/"+path, { token: token || (admin && admin.access_token) }); }
 async function restPatch(path, body){
   return http("/rest/v1/"+path, { method:"PATCH", body, headers:{ Prefer:"return=representation" }, token: admin && admin.access_token });
 }
 
-/* Members upload with the publishable key only. The bucket policy lets anon
-   insert and nothing else, so no one can read a file without a signed link,
-   and only the admin session can mint one. */
-async function uploadFile(file, memberName, docName){
-  const folder = String(memberName).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40) || "member";
+/* Files live in a folder named after the account, and the bucket rules only
+   let an account write into its own folder. The admin can read all of them. */
+async function uploadFile(file, docName){
+  const folder = (admin && admin.uid) || "member";
   const ext = (file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"");
   const path = folder + "/" + uuid() + "/" + slug(docName) + "-" + Math.random().toString(36).slice(2,6) + "." + ext;
   const res = await fetch(CFG.url + "/storage/v1/object/" + CFG.bucket + "/" + path, {
     method:"POST",
-    headers:{ apikey:CFG.key, "Content-Type": file.type || "application/octet-stream", "x-upsert":"false" },
+    headers:{ apikey:CFG.key, Authorization:"Bearer "+((admin&&admin.access_token)||""), "Content-Type": file.type || "application/octet-stream", "x-upsert":"false" },
     body: file
   });
   if (!res.ok){
@@ -799,25 +833,22 @@ async function fetchFileBytes(path, token){
 /* ============================================================
    MEMBER SIDE
    ============================================================ */
-let S = { theme:"dark", member:"", code:"", dates:{apd:"",arrival:"",start:"",end:""} };
+let S = { theme:"dark", authMode:"in", dates:{apd:"",arrival:"",start:"",end:""} };
 let draft = { fn:"", stage:"", docs:{} };
 let mySubs = [];
 let route = "member";
 let busy = false;
+let isAdminUser = false;
 
 function loadLocal(){
   try{
     const t = localStorage.getItem("zabt.theme"); if (t) S.theme = t;
-    const m = localStorage.getItem("zabt.member"); if (m) S.member = m;
-    const c = localStorage.getItem("zabt.code"); if (c) S.code = c;
     const d = localStorage.getItem("zabt.dates"); if (d) S.dates = Object.assign(S.dates, JSON.parse(d));
   }catch(e){}
 }
 function saveLocal(){
   try{
     localStorage.setItem("zabt.theme", S.theme);
-    localStorage.setItem("zabt.member", S.member||"");
-    localStorage.setItem("zabt.code", S.code||"");
     localStorage.setItem("zabt.dates", JSON.stringify(S.dates||{}));
   }catch(e){}
 }
@@ -850,26 +881,51 @@ function memberRow(name){
   "</div>";
 }
 
+function displayName(){
+  if (admin && admin.name) return admin.name;
+  if (admin && admin.email) return String(admin.email).split("@")[0];
+  return "there";
+}
+
+/* ---------- sign in / create account ---------- */
+function viewAuth(){
+  const up = S.authMode === "up";
+  return '<section class="card pad" style="max-width:470px;margin:26px auto 0">'+
+    '<div class="eyebrow">'+(up?"New account":"Members")+'</div>'+
+    '<h1 style="font-size:25px;margin:9px 0 6px">'+(up?"Create your account":"Sign in")+'</h1>'+
+    '<p class="lead">'+(up
+      ? "One account each. You will see your own submissions; the admin sees all of them."
+      : "Use the email and password of your account.")+'</p>'+
+    (up?'<div class="field" style="margin-top:16px"><label for="rn">Your name</label><input id="rn" type="text" placeholder="As on EXPA" autocomplete="name"></div>':"")+
+    '<div class="field" style="margin-top:12px"><label for="em">Email</label>'+
+      '<input id="em" type="email" placeholder="you@example.com" autocomplete="username" inputmode="email" autocapitalize="off"></div>'+
+    '<div class="field" style="margin-top:12px"><label for="pw">Password</label>'+
+      '<input id="pw" type="password" placeholder="'+(up?"At least 6 characters":"Your password")+'" autocomplete="'+(up?"new-password":"current-password")+'"></div>'+
+    '<button class="btn pri" id="authbtn" style="margin-top:18px;width:100%;justify-content:center">'+(up?"Create account":"Sign in")+'</button>'+
+    '<p class="hint" id="autherr"></p>'+
+    '<p class="hint" style="text-align:center;margin-top:4px"><a href="#" id="authswitch" style="color:var(--gold2)">'+
+      (up?"I already have an account":"I need an account")+'</a></p>'+
+  '</section>';
+}
+
 function viewMember(){
-  const name = S.member.trim();
+  if (!(admin && admin.access_token)) return viewAuth();
   const canList = !!(draft.fn && draft.stage);
   let h = "";
 
   if (!CONFIGURED){
     h += '<section class="card pad" style="margin-bottom:16px;border-color:color-mix(in srgb,var(--warn) 45%,var(--line))">'+
       '<div class="eyebrow" style="color:var(--warn)">Not connected yet</div>'+
-      '<p class="lead" style="margin-top:8px">This copy has no Supabase project in it. Paste the project URL and the anon key at the top of the file where <code>CFG.url</code> and <code>CFG.key</code> are, then reload.</p></section>';
+      '<p class="lead" style="margin-top:8px">This copy has no Supabase project in it. Paste the project URL and the publishable key at the top of the file where <code>CFG.url</code> and <code>CFG.key</code> are, then reload.</p></section>';
   }
 
   h += '<section class="card pad" style="margin-bottom:16px">'+
     '<div class="eyebrow">Submit documents</div>'+
-    '<h1 style="font-size:22px;margin:8px 0 16px">Who are you submitting for?</h1>'+
-    '<div class="field"><label for="nm">Name</label>'+
-      '<input id="nm" type="text" placeholder="Type your name as on EXPA" value="'+esc(S.member)+'" autocomplete="off"></div>'+
-    '<div class="field" style="margin-top:12px"><label for="cd">Your code</label>'+
-      '<input id="cd" type="text" placeholder="Pick 4 to 8 characters, for example NOUR27" value="'+esc(S.code)+'" autocomplete="off" maxlength="12">'+
-      '<span class="hint" style="margin-top:4px">This is how you come back to your submissions. Keep it: with your name and this code you can open them from any phone, even after clearing your browser. Nobody else can read them without it.</span></div>'+
-    '<div class="field" style="margin-top:14px"><label>Function</label><div class="chips">'+
+    '<h1 style="font-size:23px;margin:9px 0 3px">Hello, '+esc(displayName())+'</h1>'+
+    '<p class="lead" style="margin-bottom:2px">'+esc(admin.email||"")+
+      ' · <a href="#" id="signoutlink" style="color:var(--gold2)">Sign out</a></p>'+
+    '<hr class="hr">'+
+    '<div class="field"><label>Function</label><div class="chips">'+
       FUNCS.map(f=>'<button class="chip" data-fn="'+f+'" aria-pressed="'+(draft.fn===f)+'">'+f+"</button>").join("")+
     "</div></div>"+
     '<div class="field" style="margin-top:14px"><label>Stage</label><div class="chips">'+
@@ -915,41 +971,40 @@ function statusBadge(st){
   return '<span class="badge mu">Waiting for review</span>';
 }
 
+function nDocs(r){
+  const n = (r.docs||[]).filter(d=>d.ready).length;
+  return n + (n === 1 ? " document" : " documents");
+}
+function nFiles(n){ return n + (n === 1 ? " file" : " files"); }
+
 function mySubmissionsCard(){
-  if (!S.member.trim()) return "";
+  if (!(admin && admin.access_token)) return "";
   const rows = mySubs.slice().sort((a,b)=>STAGE_ORDER.indexOf(a.stage)-STAGE_ORDER.indexOf(b.stage));
   return '<div class="eyebrow" style="margin:22px 2px 10px">My submissions</div>'+
     (rows.length
       ? '<section class="card" style="overflow:hidden">'+rows.map(r=>{
           const files = (r.docs||[]).reduce((a,d)=>a+((d.files||[]).length),0);
+          const chips = (r.docs||[]).reduce((a,d)=>a.concat(d.files||[]),[]).slice(0,6)
+            .map(f=>'<a class="fchip" data-signed="'+esc(f.path)+'" href="#" target="_blank" rel="noopener"><span>'+esc(f.name)+"</span></a>").join("");
           return '<div class="person">'+
             '<div><div class="pn">'+esc(r.fn)+' · '+esc(stageLabel(r.stage))+" "+statusBadge(r.status)+"</div>"+
-            '<div class="pm"><span>'+((r.docs||[]).filter(d=>d.ready).length)+" documents marked</span>"+(files?'<span>· '+files+" files</span>":"")+
+            '<div class="pm"><span>'+nDocs(r)+" marked</span>"+(files?'<span>· '+nFiles(files)+"</span>":"")+
             '<span>· sent '+esc(fmtD(D((r.updated_at||"").slice(0,10))))+"</span></div>"+
             (r.status==="wrong" && r.comment ? '<div class="msg" style="color:var(--bad);margin-top:8px;font-size:13px">Admin: '+esc(r.comment)+"</div>" : "")+
-            '<div class="pm" style="margin-top:6px">'+((r.docs||[]).reduce((a,d)=>a+((d.files||[]).length),0))+" file(s) with the admin</div>"+
             (r.status==="correct" && r.comment ? '<div class="msg" style="color:var(--ok);margin-top:8px;font-size:13px">Admin: '+esc(r.comment)+"</div>" : "")+
+            (chips?'<div class="files" style="margin-top:8px">'+chips+"</div>":"")+
             "</div>"+
             '<div class="pp"><button class="btn sm" data-open="'+esc(r.fn)+'|'+esc(r.stage)+'">'+(r.status==="wrong"?"Fix it":"Open")+"</button></div>"+
           "</div>";
         }).join("")+"</section>"
-      : (codeMismatch
-        ? '<section class="card empty" style="color:var(--warn)">There are submissions under <b>'+esc(S.member.trim())+'</b>, but not with this code. Check the code you picked the first time, or ask the admin what it is.</section>'
-        : '<section class="card empty">Nothing sent yet under this name and code. Submit a stage above and it shows up here with the admin\'s verdict.</section>'));
+      : '<section class="card empty">Nothing sent yet on this account. Submit a stage above and it shows up here with the admin\'s verdict.</section>');
 }
 
-let codeMismatch = false;
 async function loadMine(){
-  mySubs = []; codeMismatch = false;
-  if (!CONFIGURED) return;
-  const name = S.member.trim(), code = S.code.trim();
-  if (name.length < 2 || code.length < 4) return;
+  mySubs = [];
+  if (!CONFIGURED || !(admin && admin.access_token)) return;
   try{
-    mySubs = await rpc("my_submissions", { p_name:name, p_code:code }) || [];
-    if (!mySubs.length){
-      const n = await rpc("name_status", { p_name:name });
-      codeMismatch = (n || 0) > 0;
-    }
+    mySubs = await rpc("my_submissions") || [];
   }catch(e){
     console.warn("my submissions:", e.message);
   }
@@ -957,14 +1012,8 @@ async function loadMine(){
 
 async function doSubmit(){
   if (busy) return;
-  const name = S.member.trim();
-  if (name.length < 2){ toast("Type your name first."); $("#nm").focus(); return; }
+  if (!(admin && admin.access_token)){ toast("Sign in first."); return; }
   if (!draft.fn || !draft.stage){ toast("Pick a function and a stage."); return; }
-  if (S.code.trim().length < 4){
-    toast("Pick a code of at least 4 characters, and keep it.");
-    const cd = $("#cd"); if (cd) cd.focus();
-    return;
-  }
   const list = docsFor(draft.fn, draft.stage);
   const marked = list.filter(n=>recOf(n).ready);
   if (!marked.length){ toast("Mark at least one document as ready."); return; }
@@ -985,31 +1034,28 @@ async function doSubmit(){
         n++;
         flashFocus();
         stat("Uploading file "+n+" of "+totalFiles+"…");
-        const up = await uploadFile(f.file, name, docName);
+        const up = await uploadFile(f.file, docName);
         files.push(up);
         f.path = up.path;
       }
       out.push({ name:docName, ready:!!rec.ready, date:rec.date||"", files });
     }
     stat("Saving…");
-    await rpc("submit_docs", { p_name:name, p_fn:draft.fn, p_stage:draft.stage, p_docs:out, p_dates:S.dates||{}, p_code:S.code.trim() });
+    await rpc("submit_mine", { p_fn:draft.fn, p_stage:draft.stage, p_docs:out, p_dates:S.dates||{} });
     const complete = out.length > 0 && out.every(d=>d.ready);
     draft.docs = {};
     await loadMine();
     busy = false; render();
     toast("Submitted. You will see the verdict here.");
-    if (complete) setTimeout(()=>celebrate(S.member), 500);
+    if (complete) setTimeout(()=>celebrate(displayName()), 500);
   }catch(e){
     busy = false; paintSubmit();
     stat("");
     const netDown = /failed to fetch|networkerror|load failed/i.test(e.message||"");
-    const wrongCode = /wrong code/i.test(e.message||"");
-    const hint = wrongCode
-      ? "\n\nThat name already has submissions under a different code. Use the code you picked the first time. If you lost it, ask the admin: the admin can see it in the review panel and tell you."
-      : (/at least 4 characters/i.test(e.message||"")
-        ? "\n\nPick a code of at least 4 characters. Keep it somewhere you will find it again."
-        : "");
-    const title = netDown ? "No connection" : (wrongCode ? "That code does not match" : "Could not submit");
+    const hint = /jwt|token|sign in|session/i.test(e.message||"")
+      ? "\n\nYour session ended. Sign in again and your work is still here."
+      : "";
+    const title = netDown ? "No connection" : "Could not submit";
     const body = netDown ? "The page could not reach the database. Check your internet, then try again. Nothing you filled in is lost." : ((e.message || "Something went wrong. Try again.") + hint);
     await ask(title, body, [{label:"OK",value:true,pri:true}]);
   }
@@ -1044,11 +1090,12 @@ function viewAdmin(){
     return '<section class="card pad"><div class="eyebrow">Admin</div><h1 style="font-size:22px;margin:8px 0 10px">Not connected</h1>'+
       '<p class="lead">Paste the Supabase project URL and anon key into <code>CFG</code> at the top of this file first.</p></section>';
   }
-  if (!isAdmin()) return viewAdminLogin();
+  if (!(admin && admin.access_token)) return viewAuth();
+  if (!isAdminUser) return viewNotAdmin();
   return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">'+
       '<div><div class="eyebrow">Admin</div><h1 style="font-size:24px;margin-top:4px">Submissions</h1></div>'+
       '<div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
-        '<span class="hint" style="margin:0">'+esc(session.email||"")+"</span>"+
+        '<span class="hint" style="margin:0">'+esc((admin&&admin.email)||"")+"</span>"+
         '<button class="btn sm ghost" id="signout">Sign out</button>'+
         '<button class="btn sm" id="reload">Refresh</button>'+
       "</div>"+
@@ -1078,7 +1125,7 @@ function adminTable(){
       const marked = docs.filter(d=>d.ready).length;
       const files = docs.reduce((a,d)=>a+((d.files||[]).length),0);
       return "<tr>"+
-        "<td><b>"+esc(r.member_name)+"</b></td>"+
+        "<td><b>"+esc(r.member_name)+"</b>"+(r.member_email?'<div style="font-size:11px;color:var(--mu);margin-top:2px">'+esc(r.member_email)+"</div>":"")+"</td>"+
         "<td>"+esc(r.fn)+"</td>"+
         "<td>"+esc(stageLabel(r.stage))+"</td>"+
         '<td class="num">'+marked+"/"+docs.length+"</td>"+
@@ -1088,6 +1135,18 @@ function adminTable(){
         '<td><button class="btn sm" data-review="'+esc(r.id)+'">Review</button></td>'+
       "</tr>";
     }).join("")+"</tbody></table></div></section>";
+}
+
+function viewNotAdmin(){
+  return '<section class="card pad" style="max-width:470px;margin:26px auto 0">'+
+    '<div class="eyebrow">Admin</div>'+
+    '<h1 style="font-size:23px;margin:9px 0 8px">This account is not the admin</h1>'+
+    '<p class="lead">You are signed in as <b>'+esc((admin&&admin.email)||"")+'</b>. That account can submit documents, but only the admin account can review them.</p>'+
+    '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">'+
+      '<button class="btn" id="signoutlink">Sign out</button>'+
+      '<button class="btn pri" id="backtosite">Go to my submissions</button>'+
+    '</div>'+
+  '</section>';
 }
 
 function viewAdminLogin(){
@@ -1126,7 +1185,7 @@ async function reviewModal(id){
   const d4 = datesFrom(row.dates||{});
   el.innerHTML = '<div class="sheet wide"><h3>'+esc(row.member_name)+" · "+esc(row.fn)+" · "+esc(stageLabel(row.stage))+"</h3>"+
     '<div class="body">'+docs.filter(d=>d.ready).length+" of "+docs.length+" documents marked ready. "+statusBadge(row.status)+
-      ' <span style="color:var(--mu)">· their code is <b style="color:var(--tx)">'+esc(row.access_code||"—")+'</b></span></div>'+
+      ' <span style="color:var(--mu)">· '+esc(row.member_email||"")+'</span></div>'+
     '<div id="doclist" style="margin-bottom:16px">'+docs.map(d=>{
       const c = d.ready ? check(d.name, d.date, d4) : null;
       const files = (d.files||[]).map((f,i)=>'<a class="fchip" data-signed="'+esc(f.path)+'" href="#" target="_blank" rel="noopener" style="text-decoration:none"><span>'+esc(f.name)+"</span></a>").join("");
@@ -1177,7 +1236,7 @@ async function reviewModal(id){
     downloadRows([row], row.member_name+"-"+row.fn+"-"+stageLabel(row.stage));
   };
   $("#dlall",el).onclick = ()=>{
-    const mine = adminRows.filter(r=>r.member_key===row.member_key);
+    const mine = adminRows.filter(r=>(row.owner_id ? r.owner_id===row.owner_id : r.member_key===row.member_key));
     const set = mine.length ? mine : [row];
     if (!countFiles(set)) return toast("No files to merge yet.");
     downloadRows(set, row.member_name+"-all-stages");
@@ -1421,6 +1480,17 @@ document.addEventListener("click", async e=>{
   }
 
   if (t.closest("#celclose") || t.id === "celebrate"){ closeCelebrate(); return; }
+
+  if (t.closest("#authswitch")){
+    e.preventDefault();
+    S.authMode = (S.authMode === "up" ? "in" : "up");
+    render(); return;
+  }
+  if (t.closest("#authbtn")){ doAuth(); return; }
+  if (t.closest("#signoutlink") || t.closest("#signout")){
+    e.preventDefault();
+    await signOut(); parseRoute(); render(); return;
+  }
   if (t.closest("#adminlink")){ location.hash = route==="admin" ? "" : "admin"; return; }
   if (t.closest("#backtosite")){ e.preventDefault(); location.hash = ""; return; }
 
@@ -1446,7 +1516,7 @@ document.addEventListener("click", async e=>{
 });
 
 document.addEventListener("keydown", e=>{
-  if (e.key === "Enter" && e.target && e.target.id === "apass"){ const b=$("#alogin"); if(b) b.click(); }
+  if (e.key === "Enter" && e.target && e.target.id === "pw"){ const b=$("#authbtn"); if(b) b.click(); }
 });
 
 $("#themebtn").addEventListener("click", ()=>{
@@ -1495,7 +1565,11 @@ function render(){
   document.title = SITE + " · AIESEC in MUST";
   const bn = $("#brandname"); if (bn) bn.textContent = SITE;
   const al = $("#adminlink");
-  if (al) al.textContent = route === "admin" ? "Submit" : "Admin";
+  if (al){
+    if (!(admin && admin.access_token)){ al.textContent = "Sign in"; al.style.display = ""; }
+    else if (isAdminUser){ al.textContent = route === "admin" ? "Submit" : "Admin"; al.style.display = ""; }
+    else { al.style.display = "none"; }
+  }
   setTimeout(resolveSigned, 0);
   paintMotion();
   if (route === "member" && document.activeElement && document.activeElement.id !== "nm"){
@@ -1507,6 +1581,43 @@ window.addEventListener("hashchange", ()=>{
   render();
   if (route === "admin" && isAdmin() && !adminRows.length) loadAdmin();
 });
+
+async function doAuth(){
+  const up = S.authMode === "up";
+  const em = (($("#em")||{}).value || "").trim();
+  const pw = (($("#pw")||{}).value || "");
+  const nm = up ? ((($("#rn")||{}).value || "").trim()) : "";
+  const err = $("#autherr");
+  const setErr = (t)=>{ if (err) err.textContent = t; };
+  const btn = $("#authbtn");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){ setErr("Type a valid email."); return; }
+  if (pw.length < 6){ setErr("The password needs at least 6 characters."); return; }
+  if (up && nm.length < 2){ setErr("Type your name."); return; }
+  setErr("");
+  if (btn){ btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + (up ? "Creating…" : "Signing in…"); }
+  try{
+    if (up){
+      const r = await memberSignup(nm, em, pw);
+      if (r.pending){
+        setErr("Account created. Open the confirmation email, then sign in here.");
+        if (btn){ btn.disabled = false; btn.textContent = "Create account"; }
+        S.authMode = "in"; return;
+      }
+    } else {
+      await adminLogin(em, pw);
+    }
+    await afterSignIn();
+    toast(up ? "Account created." : "Signed in.");
+  }catch(e){
+    if (btn){ btn.disabled = false; btn.textContent = up ? "Create account" : "Sign in"; }
+    const m = String(e.message || "");
+    setErr(/invalid login credentials/i.test(m) ? "Wrong email or password."
+      : /already registered|already exists|user already/i.test(m) ? "That email already has an account. Sign in instead."
+      : /confirm/i.test(m) ? "Confirm your email first, then sign in."
+      : /rate limit|too many/i.test(m) ? "Too many tries. Wait a minute and try again."
+      : (m || "Something went wrong. Try again."));
+  }
+}
 
 async function boot(){
   applyLogo();
@@ -1520,12 +1631,14 @@ async function boot(){
   loadSessions();
   document.documentElement.setAttribute("data-theme", S.theme);
   parseRoute();
+  if (admin && admin.access_token){
+    try{ isAdminUser = !!(await rpc("is_admin")); }catch(e){ isAdminUser = false; }
+  }
   render();
-  if (route === "member"){
-    await loadMine();
+  if (admin && admin.access_token){
+    if (isAdminUser && route === "admin") await loadAdmin();
+    else if (!isAdminUser) await loadMine();
     render();
-  } else if (isAdmin()){
-    await loadAdmin();
   }
 }
 boot();
