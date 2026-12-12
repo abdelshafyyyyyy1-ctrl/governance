@@ -933,6 +933,10 @@ header.top{animation:riseIn .52s var(--spring) backwards}
   .notice::after,.meter .bar i::after,.row.doc.drag{animation:none}
   .btn:active,.fbtn:active,.tab:active,.chip:active,.iconbtn:active,.epcard:active{transform:none}
 }
+.nw{display:inline-flex;align-items:center;margin-left:8px;padding:2px 8px;border-radius:999px;
+  font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#CDD3FF;
+  background:rgba(108,122,255,.18);border:1px solid rgba(142,154,255,.45);vertical-align:middle;white-space:nowrap}
+.nm .nw{margin-left:8px}
 /* ============================================================
    STRONG PASS - hard contrast, heavy type, cards with presence.
    Appended last so it wins over the earlier passes.
@@ -1968,8 +1972,9 @@ function adminTable(){
       const docs = r.docs||[];
       const marked = docs.filter(d=>d.ready).length;
       const files = docs.reduce((a,d)=>a+((d.files||[]).length),0);
+      const chg = changedDocs(r);
       return "<tr>"+
-        '<td class="c-name"><b>'+esc(r.member_name)+"</b>"+(r.member_email?'<div style="font-size:11px;color:var(--mu);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(r.member_email)+"</div>":"")+
+        '<td class="c-name"><b>'+esc(r.member_name)+"</b>"+(chg.length?'<span class="nw">'+chg.length+(chg.length===1?" new file":" new files")+"</span>":"")+(r.member_email?'<div style="font-size:11px;color:var(--mu);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(r.member_email)+"</div>":"")+
           '<div class="mob-meta">'+esc(r.fn)+" \u00b7 "+esc(stageLabel(r.stage))+" \u00b7 "+marked+"/"+docs.length+" docs</div></td>"+
         '<td class="c-fn">'+esc(r.fn)+"</td>"+
         '<td class="c-stg">'+esc(stageLabel(r.stage))+"</td>"+
@@ -2053,6 +2058,40 @@ function adminListKick(){
   if (!isAdminUser) return;
   if (adminListState === "loading" || adminListState === "ready") return;
   setTimeout(loadAdminList, 0);
+}
+
+/* ---- what the admin has already looked at, so a change shows up ---- */
+const SEEN_KEY = "zabt.admin.seen";
+function seenAll(){ try{ return JSON.parse(localStorage.getItem(SEEN_KEY) || "{}") || {}; }catch(e){ return {}; } }
+function pathSig(row){
+  const out = {};
+  (row.docs||[]).forEach(d=>{ out[d.name] = (d.files||[]).map(f=>f.path).join(","); });
+  return out;
+}
+/* The documents whose file changed since this admin last acted on the row. */
+function changedDocs(row){
+  const seen = seenAll()[row.id];
+  if (!seen) return [];
+  const now = pathSig(row), out = [];
+  Object.keys(now).forEach(k=>{ if (seen[k] !== now[k]) out.push(k); });
+  return out;
+}
+function markRowSeen(row){
+  try{ const all = seenAll(); all[row.id] = pathSig(row); localStorage.setItem(SEEN_KEY, JSON.stringify(all)); }
+  catch(e){}
+}
+/* Coming back to the tab re-reads the list, so a member's replace shows up
+   without him having to reload the page. */
+async function refreshAdminRows(){
+  if (route !== "admin" || !isAdminUser || !(admin && admin.access_token) || adminBusy) return;
+  try{
+    const rows = await restGet("submissions?select=*&order=updated_at.desc&limit=500", admin.access_token);
+    if (Array.isArray(rows)){ adminRows = rows; render(); }
+  }catch(e){}
+}
+if (typeof window !== "undefined" && window.addEventListener){
+  window.addEventListener("focus", ()=>{ refreshAdminRows(); });
+  document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) refreshAdminRows(); });
 }
 
 function adminsPanel(){
@@ -2145,6 +2184,7 @@ async function reviewModal(id){
   if (!row) return;
   const el = $("#modal");
   const docs = row.docs||[];
+  const changed = changedDocs(row);
   const verdictButtons = (name, v)=>'' +
     '<button class="btn sm vd'+(v==="correct"?" on ok":"")+'" data-vd="correct" data-doc="'+esc(name)+'">Correct</button>'+
     '<button class="btn sm vd'+(v==="wrong"?" on bad":"")+'" data-vd="wrong" data-doc="'+esc(name)+'">Wrong</button>';
@@ -2152,13 +2192,13 @@ async function reviewModal(id){
   el.innerHTML = '<div class="sheet wide"><h3>'+esc(row.member_name)+" · "+esc(row.fn)+" · "+esc(stageLabel(row.stage))+"</h3>"+
     '<div class="body"><span id="rbadge">'+statusBadge(deriveStatus(docs))+'</span>'+
       ' <span style="color:var(--mu)">'+esc(row.member_email||"")+'</span></div>'+
-    (row.owner_id ? "" : '<p class="formmsg warn" style="margin-top:10px">'+icon("alert")+
-      '<span>This submission is not linked to a member account, so no one sees a notice for it. Ask them to send it again from their own account.</span></p>')+
+    (("owner_id" in row && !row.owner_id) ? '<p class="formmsg warn" style="margin-top:10px">'+icon("alert")+
+      '<span>This submission is not linked to a member account, so no one sees a notice for it. Ask them to send it again from their own account.</span></p>' : "")+
     '<div id="doclist">'+docs.map(d=>{
       const files = (d.files||[]).map((f,i)=>'<a class="fchip" data-signed="'+esc(f.path)+'" href="#" target="_blank" rel="noopener" style="text-decoration:none"><span>'+esc(f.name)+"</span></a>").join("");
       const note = d.note || "";
       return '<div class="row vrow" data-row="'+esc(d.name)+'">'+
-        '<div><div class="nm">'+esc(d.name)+
+        '<div><div class="nm">'+esc(d.name)+(changed.indexOf(d.name)>-1?'<span class="nw">new file</span>':"")+
         "</div>"+
         (files?'<div class="files">'+files+"</div>":"")+
         '<div class="vdrow">'+verdictButtons(d.name, d.verdict||"")+
@@ -2201,6 +2241,7 @@ async function reviewModal(id){
         throw new Error("the server did not keep this change");
       }
       row.docs = docs; row.status = status; row.comment = comment;
+      markRowSeen(row);
       $("#rstat",el).textContent = "Saved.";
       if (!quiet) toast(status==="correct" ? "Saved. Every document is correct." : status==="wrong" ? "Saved. The member sees what is wrong." : "Saved. Still waiting on some documents.");
     }catch(e){
