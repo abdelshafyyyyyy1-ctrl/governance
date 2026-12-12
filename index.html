@@ -1151,14 +1151,31 @@ function closeCelebrate(){
   if (wrap){ wrap.classList.remove("on"); wrap.setAttribute("aria-hidden","true"); }
 }
 
+/* The clip starts muted, because a browser only lets a video play without a
+   fresh gesture when it is muted - and by the time a submission with several
+   photos has uploaded, the click that started it is long gone. Once it is
+   running we ask for sound; if the browser refuses, it keeps playing silently
+   instead of freezing on a still frame. */
 function playClip(){
   const v = document.getElementById("celvideo");
   if (!v) return;
+  const box = document.getElementById("celvideoWrap");
+  const rp = document.getElementById("celreplay");
+  const giveUp = ()=>{
+    if (box) box.classList.add("failed");
+    if (rp) rp.style.display = "";     /* a tap plays it, and a tap is a gesture */
+  };
+  if (box) box.classList.remove("failed");
   try{ v.currentTime = 0; }catch(e){}
-  v.muted = false;
-  try{ v.volume = 1; }catch(e){}
-  const p = v.play();
-  if (p && p.catch) p.catch(()=>{ v.muted = true; const q = v.play(); if (q && q.catch) q.catch(()=>{}); });
+  v.muted = true;
+  try{ v.volume = 0; }catch(e){}
+  let p = null;
+  try{ p = v.play(); }catch(e){ giveUp(); return; }
+  if (!p || !p.then) return;
+  p.then(()=>{
+    try{ v.muted = false; v.volume = 1; const q = v.play(); if (q && q.catch) q.catch(()=>{}); }
+    catch(e){}
+  }).catch(giveUp);
 }
 
 function celebrate(name){
@@ -1168,6 +1185,10 @@ function celebrate(name){
   if (sub) sub.textContent = name ? name : "";
   const rp = document.getElementById("celreplay");
   if (rp) rp.style.display = "none";
+  /* tapping the clip area replays it, which also gives the browser the gesture
+     it may have wanted in the first place */
+  const box = document.getElementById("celvideoWrap");
+  if (box) box.onclick = (e)=>{ e.stopPropagation(); playClip(); };
   wrap.classList.add("on");
   wrap.setAttribute("aria-hidden","false");
   playClip();
@@ -1312,8 +1333,10 @@ async function signOut(){
   try{ if (admin && admin.access_token) await http("/auth/v1/logout", { method:"POST", token:admin.access_token }); }catch(e){}
   saveAdmin(null);
   isAdminUser = false;
-  adminListState = "idle"; adminListReady = false; adminEmails = []; adminListErr = "";
-  mySubs = [];
+  adminListState = "idle"; adminEmails = []; adminListErr = "";
+  adminRows = []; adminErr = ""; ecbSupported = null;
+  adminFilter = "pending"; adminFnFilter = ""; adminTextFilter = "";
+  mySubs = []; mineErr = ""; replaceDoc = "";
   draft.fn = ""; draft.stage = ""; draft.docs = {};
 }
 
@@ -1449,9 +1472,10 @@ async function fetchFileBytes(path, token){
 /* ============================================================
    MEMBER SIDE
    ============================================================ */
-let S = { theme:"dark", authMode:"in", dates:{apd:"",arrival:"",start:"",end:""} };
+let S = { theme:"dark", authMode:"in" };
 let draft = { fn:"", stage:"", docs:{} };
 let mySubs = [];
+let mineErr = "";
 let route = "member";
 let busy = false;
 let isAdminUser = false;
@@ -1744,6 +1768,8 @@ function mySubmissionsCard(){
   const groups = epGroups();
   const head = '<div class="eyebrow" style="margin:22px 2px 10px">My submissions</div>';
   if (myLoading && !groups.length) return head + '<section class="card skel"><i></i><i></i><i></i></section>';
+  if (!groups.length && mineErr) return head + '<section class="card empty-state">' + icon("alert") +
+    "<b>Could not load your submissions</b><p>" + esc(mineErr) + "</p></section>";
   if (!groups.length) return head + '<section class="card empty-state">' + icon("inbox") +
     "<b>Nothing sent yet</b><p>Your submissions appear here once you send your first stage.</p></section>";
   return head + '<section class="card" style="overflow:hidden">'+groups.map(g=>{
@@ -1790,12 +1816,14 @@ function epSheet(name){
 
 async function loadMine(){
   mySubs = [];
+  mineErr = "";
   if (!CONFIGURED || !(admin && admin.access_token)) return;
   myLoading = true;
   try{
     mySubs = await rpc("my_submissions") || [];
   }catch(e){
-    console.warn("my submissions:", e.message);
+    /* an unreadable list is not the same as an empty one */
+    mineErr = String((e && e.message) || "Your submissions could not be loaded.");
   }
   myLoading = false;
 }
@@ -1929,6 +1957,7 @@ let adminFilter = "pending";
 let adminFnFilter = "";
 let adminTextFilter = "";
 let ecbSupported = null;     /* null until probed, then true or false */
+let adminErr = "";           /* a failed read, kept apart from "no rows" */
 let adminBusy = false;
 
 function statTile(label, value, kind, ic){
@@ -2024,6 +2053,12 @@ function filtersBar(){
 function adminTable(){
   const rows = adminRows.filter(r=>passesQuick(r) && (adminFilter==="all"||rowStatus(r)===adminFilter))
     .sort((a,b)=>(b.updated_at||"").localeCompare(a.updated_at||""));
+  if (!rows.length && adminErr){
+    return '<section class="card empty-state">' + icon("alert") +
+      "<b>Could not load the submissions</b>" +
+      "<p>" + esc(adminErr) + "</p>" +
+      '<button class="btn sm" id="reload" style="margin-top:10px">Try again</button></section>';
+  }
   if (!rows.length){
     return '<section class="card empty-state">' + icon("inbox") +
       "<b>No submissions yet</b>" +
@@ -2084,12 +2119,13 @@ async function loadAdmin(){
   if (!isAdmin()) return;
   if (!(await ensureAdmin())){ signOut(); render(); return; }
   adminBusy = true;
+  adminErr = "";
   try{
     adminRows = await restGet("submissions?select=*&order=updated_at.desc&limit=500", admin.access_token) || [];
   }catch(e){
     adminRows = [];
     if (e.status === 401 || e.status === 403){ signOut(); toast("Session expired. Sign in again."); }
-    else toast(e.message);
+    else { adminErr = String((e && e.message) || "The list could not be loaded."); toast(adminErr); }
   }
   adminBusy = false;
   render();
@@ -2098,7 +2134,6 @@ async function loadAdmin(){
 
 /* ---------- the admin list (only an admin can read or change it) ---------- */
 let adminEmails = [];
-let adminListReady = false;
 let adminListState = "idle";   /* idle | loading | ready | error */
 let adminListErr = "";
 
@@ -2107,14 +2142,12 @@ let adminListErr = "";
    call says so with the real message; it never pretends the list is missing. */
 async function loadAdminList(){
   adminEmails = [];
-  adminListReady = false;
   if (!isAdminUser){ adminListState = "idle"; return; }
   adminListState = "loading"; adminListErr = "";
   try{
     const r = await rpc("admin_list");
     adminEmails = (r || []).map(x => (x && x.email) || x).filter(Boolean);
     adminListState = "ready";
-    adminListReady = true;
   }catch(e){
     adminListState = "error";
     adminListErr = String((e && e.message) || "The request failed.");
@@ -2697,7 +2730,6 @@ document.addEventListener("drop", (e)=>{
    EVENTS
    ============================================================ */
 document.addEventListener("input", e=>{
-  if (e.target.id === "cd"){ S.code = e.target.value; saveLocal(); return; }
   if (e.target.id === "nm"){
     const was = S.member;
     S.member = e.target.value;
@@ -2708,11 +2740,6 @@ document.addEventListener("input", e=>{
 
 document.addEventListener("change", async e=>{
   const t = e.target;
-  if (t.id === "cd"){
-    S.code = t.value.trim(); saveLocal();
-    await loadMine(); render();
-    return;
-  }
   if (t.id === "adminsearch"){
     adminTextFilter = t.value || "";
     render();
@@ -2854,7 +2881,7 @@ document.addEventListener("click", async e=>{
     return;
   }
   if (t.closest("#signout")){ adminLogout(); render(); return; }
-  if (t.closest("#reload")){ loadAdmin(); return; }
+  if (t.closest("#reload")){ ecbSupported = null; probeEcb(); loadAdmin(); return; }
 
   const filt = t.closest("[data-filter]");
   if (filt){ adminFilter = filt.dataset.filter; render(); return; }
