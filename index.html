@@ -403,6 +403,8 @@ header.top .topin{animation:zDrop .55s var(--ease) both}
   .aurora .b1{height:22vmax}
   .aurora .b3{display:none}
 }
+/* while files are going up, the background holds still */
+html.is-uploading .aurora .band,html.is-uploading .aurora .bloom{animation-play-state:paused}
 @media (prefers-reduced-motion: reduce){
   .aurora .band,.aurora .bloom{animation:none}
 }
@@ -1316,6 +1318,52 @@ async function restPatch(path, body){
 
 /* Files live in a folder named after the account, and the bucket rules only
    let an account write into its own folder. The admin can read all of them. */
+/* A phone photo of a document is 4-6 MB and 4000 px wide. Nothing here needs
+   more than 2000 px, so it is re-encoded once, in the browser, before it goes
+   up. A PDF or a file the browser cannot decode is sent untouched. */
+const PHOTO_EDGE = 2000, PHOTO_Q = 0.82;
+async function shrinkPhoto(file){
+  if (!file || !/^image\//i.test(file.type || "")) return file;
+  if (/heic|heif|tiff/i.test(file.type)) return file;
+  if (file.size < 300 * 1024) return file;
+  let src = null, w = 0, h = 0;
+  try{
+    if (window.createImageBitmap){
+      src = await createImageBitmap(file, { imageOrientation:"from-image" });
+      w = src.width; h = src.height;
+    } else {
+      src = await new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = ()=>{ res(img); };
+        img.onerror = rej;
+        img.src = URL.createObjectURL(file);
+      });
+      w = src.naturalWidth; h = src.naturalHeight;
+    }
+  }catch(e){ return file; }
+  if (!w || !h) return file;
+  const scale = Math.min(1, PHOTO_EDGE / Math.max(w, h));
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(w * scale));
+  cv.height = Math.max(1, Math.round(h * scale));
+  const g = cv.getContext("2d");
+  if (!g) return file;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.drawImage(src, 0, 0, cv.width, cv.height);
+  if (src.close) try{ src.close(); }catch(e){}
+  const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", PHOTO_Q));
+  if (!blob || blob.size >= file.size) return file;
+  const name = String(file.name || "photo").replace(/\.[a-z0-9]+$/i, "") + ".jpg";
+  try{ return new File([blob], name, { type:"image/jpeg", lastModified: Date.now() }); }
+  catch(e){ blob.name = name; return blob; }
+}
+
+/* Pause the moving background while a file is going up, so the page stays
+   light on a modest laptop. */
+function pauseBackdrop(on){
+  try{ document.documentElement.classList.toggle("is-uploading", !!on); }catch(e){}
+}
+
 async function uploadFile(file, docName){
   if (!(admin && admin.access_token)) throw new Error("Sign in again to send files.");
   if (!admin.uid) admin.uid = uidFromToken(admin.access_token);
@@ -1325,12 +1373,13 @@ async function uploadFile(file, docName){
   }
   const folder = admin && admin.uid;
   if (!folder) throw new Error("Your sign-in could not be matched to an account. Sign out, sign in again, and send the files once more.");
-  const ext = (file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const send = await shrinkPhoto(file);
+  const ext = ((send.name||"file").split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"");
   const path = folder + "/" + uuid() + "/" + slug(docName) + "-" + Math.random().toString(36).slice(2,6) + "." + ext;
   const put = ()=>fetch(CFG.url + "/storage/v1/object/" + CFG.bucket + "/" + path, {
     method:"POST",
-    headers:{ apikey:CFG.key, Authorization:"Bearer "+((admin&&admin.access_token)||""), "Content-Type": file.type || "application/octet-stream", "x-upsert":"false" },
-    body: file
+    headers:{ apikey:CFG.key, Authorization:"Bearer "+((admin&&admin.access_token)||""), "Content-Type": send.type || "application/octet-stream", "x-upsert":"false" },
+    body: send
   });
   let res = await put();
   if (!res.ok && (res.status === 400 || res.status === 401 || res.status === 403)){
@@ -1347,7 +1396,7 @@ async function uploadFile(file, docName){
     }
     throw new Error(m);
   }
-  return { path, name:file.name, type:file.type||"application/octet-stream", size:file.size };
+  return { path, name:send.name||file.name, type:send.type||"application/octet-stream", size:send.size };
 }
 
 async function signedUrl(path, token){
@@ -1385,6 +1434,7 @@ let busy = false;
 let isAdminUser = false;
 
 /* ---------- notice for a document the admin marked wrong ---------- */
+let replaceDoc = "";   /* set by the Replace button, cleared once the new file lands */
 let revealNext = false;
 let justSaved = "";
 let revealNow = false;
@@ -1428,7 +1478,7 @@ function viewNotices(){
       '<li><div class="ln"><span class="nm">'+esc(o.name)+'</span>'+
         '<span class="st">'+esc(o.fn)+" \u00b7 "+esc(stageLabel(o.stage))+'</span>'+
         (o.note ? '<span class="nt" title="'+esc(o.note)+'">'+esc(o.note)+'</span>' : "")+'</div>'+
-        '<button class="btn sm fix" data-fix="'+esc(o.fn+"|"+o.stage+"|"+o.name)+'">Replace</button>'+
+        '<button class="btn sm fix" data-fix-fn="'+esc(o.fn)+'" data-fix-stage="'+esc(o.stage)+'" data-fix-doc="'+esc(o.name)+'">Replace</button>'+
       '</li>').join("")+'</ul></section>';
 }
 
@@ -1756,23 +1806,36 @@ async function doSubmit(){
   busy = true; paintSubmit();
   const stat = (t)=>{ const el=$("#substat"); if (el) el.textContent = t; };
   try{
-    stat("Sending…");
-    const out = [];
-    let n = 0;
-    const totalFiles = list.reduce((a,x)=>a+((recOf(x).files||[]).filter(f=>!f.path).length),0);
-    for (const docName of list){
-      const rec = recOf(docName);
-      const files = [];
-      for (const f of (rec.files||[])){
-        if (f.path){ files.push({ path:f.path, name:f.name, type:f.type, size:f.size }); continue; }
-        n++;
-        stat("Uploading file "+n+" of "+totalFiles+"…");
-        const up = await uploadFile(f.file, docName);
-        files.push(up);
-        f.path = up.path;
+    stat("Preparing…");
+    const jobs = [];
+    list.forEach(docName => (recOf(docName).files||[]).forEach(f => { if (!f.path) jobs.push({ docName, f }); }));
+    const totalFiles = jobs.length;
+    let doneFiles = 0;
+    /* Three files at a time. A photo is a few hundred kilobytes once it has
+       been downscaled, so three connections finish a stage in one go instead
+       of one file after another. */
+    const queue = jobs.slice();
+    const worker = async ()=>{
+      for (;;){
+        const job = queue.shift();
+        if (!job) return;
+        const up = await uploadFile(job.f.file, job.docName);
+        job.f.path = up.path;
+        job.f.up = up;
+        doneFiles++;
+        stat("Uploading " + doneFiles + " of " + totalFiles + "…");
       }
-      out.push({ name:docName, ready:files.length > 0, files });
+    };
+    if (totalFiles){
+      stat("Uploading 0 of " + totalFiles + "…");
+      pauseBackdrop(true);
+      try{ await Promise.all([worker(), worker(), worker()]); }
+      finally{ pauseBackdrop(false); }
     }
+    const out = list.map(docName => {
+      const files = (recOf(docName).files||[]).map(f => f.up || (f.path ? { path:f.path, name:f.name, type:f.type, size:f.size } : null)).filter(Boolean);
+      return { name:docName, ready:files.length > 0, files };
+    });
     stat("Saving…");
     await rpc("submit_mine", { p_fn:draft.fn, p_stage:draft.stage, p_docs:out, p_dates:{} });
     const complete = out.length > 0 && out.every(d=>d.files.length > 0);
@@ -2407,6 +2470,10 @@ document.addEventListener("change", async e=>{
     const name = t.dataset.addfile;
     const rec = recOf(name);
     rec.files = rec.files || [];
+    if (replaceDoc && replaceDoc === name && (t.files||[]).length){
+      rec.files = [];          /* the old file was the wrong one */
+      replaceDoc = "";
+    }
     for (const f of Array.from(t.files||[])){
       if (f.size > 20*1024*1024){ toast(f.name+" is over 20 MB."); continue; }
       rec.files.push({ file:f, name:f.name, type:f.type||"application/octet-stream", size:f.size });
@@ -2432,20 +2499,29 @@ document.addEventListener("click", async e=>{
   const nx = t.closest("[data-notice-x]");
   if (nx){ wrongDocs().forEach(o=>dismissKey(o.key)); render(); return; }
 
-  const fix = t.closest("[data-fix]");
+  const fix = t.closest("[data-fix-fn]");
   if (fix){
-    const p = fix.dataset.fix.split("|");
-    openExisting(p[0], p[1]);
-    const rows = Array.prototype.slice.call(document.querySelectorAll("#dlist .row"));
-    const row = rows.filter(r=>{
-      const nm = r.querySelector(".nm");
-      return nm && nm.textContent.trim() === p[2];
-    })[0];
+    const fn = fix.dataset.fixFn, stage = fix.dataset.fixStage, doc = fix.dataset.fixDoc;
+    replaceDoc = doc;
+    openExisting(fn, stage);
+    /* Look the row up by the key the input itself carries, never by the text
+       on screen, and open the picker through the label that wraps the input. */
+    let inp = null;
+    document.querySelectorAll("[data-addfile]").forEach(el=>{
+      if (!inp && el.dataset.addfile === doc) inp = el;
+    });
+    const row = inp ? inp.closest(".row") : null;
     if (row){
       row.classList.add("flash");
+      setTimeout(()=>row.classList.remove("flash"), 1600);
       row.scrollIntoView({block:"center"});
-      const inp = row.querySelector('input[type="file"]');
-      if (inp) inp.click();
+    }
+    if (inp){
+      const lab = inp.closest("label");
+      toast("Pick the new photo for " + doc + ".");
+      (lab || inp).click();
+    } else {
+      toast("Could not open " + doc + " here. Scroll down and upload the new photo on that row.");
     }
     return;
   }
