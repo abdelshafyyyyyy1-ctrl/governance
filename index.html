@@ -2362,10 +2362,16 @@ function cleanName(s, fallback){
 /* every file of this EP, one folder per stage, one folder per document */
 function epEntries(rows, epName){
   const out = [], used = {};
+  /* One function is the normal case and keeps the plain stage folders. If an
+     EP has rows under more than one function, the function goes into the
+     folder name so two REA folders cannot swallow each other's documents. */
+  const fns = {};
+  (rows||[]).forEach(r=>{ fns[r.fn] = 1; });
+  const multiFn = Object.keys(fns).length > 1;
   rows.slice()
     .sort((a,b)=>STAGE_ORDER.indexOf(a.stage)-STAGE_ORDER.indexOf(b.stage))
     .forEach(r=>{
-      const stage = cleanName(stageLabel(r.stage), "Stage");
+      const stage = cleanName((multiFn ? (r.fn + " ") : "") + stageLabel(r.stage), "Stage");
       (r.docs||[]).forEach(d=>{
         const doc = cleanName(d.name, "Document");
         (d.files||[]).forEach(f=>{
