@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
-<title>Zabt Abos Eidak · AIESEC in MUST</title>
+<title>SUBMITLY HUB · AIESEC in MUST</title>
 <style>
 /* ============================================================
-   Zabt Abos Eidak — clean product surface
+   SUBMITLY HUB — clean product surface
    ============================================================ */
 :root{
   --bg:#0A0E14;
@@ -933,6 +933,8 @@ header.top{animation:riseIn .52s var(--spring) backwards}
   .notice::after,.meter .bar i::after,.row.doc.drag{animation:none}
   .btn:active,.fbtn:active,.tab:active,.chip:active,.iconbtn:active,.epcard:active{transform:none}
 }
+.vdrow.done{gap:10px;align-items:center}
+.vnote-ro{font-size:12px;color:var(--mu);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nw{display:inline-flex;align-items:center;margin-left:8px;padding:2px 8px;border-radius:999px;
   font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#CDD3FF;
   background:rgba(108,122,255,.18);border:1px solid rgba(142,154,255,.45);vertical-align:middle;white-space:nowrap}
@@ -1008,7 +1010,7 @@ input,textarea,select{background:rgba(6,9,16,.72)}
 <div id="intro" hidden>
   <div class="intro-box">
     <img id="intro-logo" alt="" hidden>
-    <div class="intro-name" id="intro-name">Zabt Abos Eidak</div>
+    <div class="intro-name" id="intro-name">SUBMITLY HUB</div>
     <div class="intro-sub">AIESEC in MUST</div>
     <div class="intro-bar"><i></i></div>
   </div>
@@ -1022,7 +1024,7 @@ input,textarea,select{background:rgba(6,9,16,.72)}
         <svg id="logofallback" viewBox="0 0 24 24"><path d="M12 7.6a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z"/><path d="M12 12.8V20M7.5 15.4h9"/><path d="M4.2 6.6C6 4.2 8.8 3 12 3s6 1.2 7.8 3.6"/></svg>
       </span>
       <div style="min-width:0">
-        <b class="sitename" id="brandname">Zabt Abos Eidak</b>
+        <b class="sitename" id="brandname">SUBMITLY HUB</b>
         <i id="lclabel">AIESEC in MUST · ECB desk</i>
       </div>
     </div>
@@ -1058,7 +1060,7 @@ input,textarea,select{background:rgba(6,9,16,.72)}
    ============================================================ */
 
 /* The site name lives here. Change this one line and it changes everywhere. */
-const SITE = "Zabt Abos Eidak";
+const SITE = "SUBMITLY HUB";
 
 /* The AIESEC in MUST logo, inlined as a data: URI by the build. It is white
    artwork on transparent, so it always sits on a dark plate, never inverted. */
@@ -1757,7 +1759,7 @@ function epSheet(name){
         (files ? '<div class="files">'+files+"</div>" : '<div class="dv" style="color:var(--mu)">No file</div>')+
         verdict+"</div>";
     }).join("") : '<div class="dv" style="color:var(--mu)">Nothing attached.</div>';
-    return '<div class="stg"><h4>'+esc(r.fn)+" · "+esc(stageLabel(r.stage))+" "+statusBadge(r.status)+"</h4>"+list+"</div>";
+    return '<div class="stg"><h4>'+esc(r.fn)+" · "+esc(stageLabel(r.stage))+" "+statusBadge(rowStatus(r))+"</h4>"+list+"</div>";
   }).join("");
   el.innerHTML = '<div class="sheet wide"><h3>'+esc(name)+"</h3>"+
     body+
@@ -1836,9 +1838,24 @@ async function doSubmit(){
       try{ await Promise.all([worker(), worker(), worker()]); }
       finally{ pauseBackdrop(false); }
     }
+    /* A verdict belongs to a document, not to the submission. If the file on
+       a document did not change, its verdict and note travel with it; only a
+       document whose file changed goes back to unreviewed. */
+    const prevRow = (mySubs||[]).filter(r=>r.fn===draft.fn && r.stage===draft.stage)[0];
+    const prevDocs = {};
+    if (prevRow) (prevRow.docs||[]).forEach(d=>{ prevDocs[d.name] = d; });
+    const sameFiles = (a,b)=>{
+      const x = (a||[]).map(f=>f.path).sort().join("|");
+      const y = (b||[]).map(f=>f.path).sort().join("|");
+      return x === y;
+    };
     const out = list.map(docName => {
       const files = (recOf(docName).files||[]).map(f => f.up || (f.path ? { path:f.path, name:f.name, type:f.type, size:f.size } : null)).filter(Boolean);
-      return { name:docName, ready:files.length > 0, files };
+      const before = prevDocs[docName];
+      const keep = !!(before && files.length && sameFiles(before.files, files));
+      return { name:docName, ready:files.length > 0, files,
+        verdict: keep ? (before.verdict || "") : "",
+        note: keep ? (before.note || "") : "" };
     });
     stat("Saving…");
     await rpc("submit_mine", { p_fn:draft.fn, p_stage:draft.stage, p_docs:out, p_dates:{} });
@@ -1904,9 +1921,9 @@ function statTile(label, value, kind, ic){
 
 function statsRow(){
   const total = adminRows.length;
-  const waiting = adminRows.filter(r=>r.status === "pending").length;
-  const wrong = adminRows.filter(r=>r.status === "wrong").length;
-  const correct = adminRows.filter(r=>r.status === "correct").length;
+  const waiting = adminRows.filter(r=>rowStatus(r) === "pending").length;
+  const wrong = adminRows.filter(r=>rowStatus(r) === "wrong").length;
+  const correct = adminRows.filter(r=>rowStatus(r) === "correct").length;
   return '<div class="stats">' +
     statTile("Total", total, "s-blue", "doc") +
     statTile("Waiting", waiting, "s-amber", "clock") +
@@ -1952,11 +1969,11 @@ function viewAdmin(){
 
 function countBy(f){
   if (f==="all") return adminRows.length;
-  return adminRows.filter(r=>r.status===f).length;
+  return adminRows.filter(r=>rowStatus(r)===f).length;
 }
 
 function adminTable(){
-  const rows = adminRows.filter(r=>adminFilter==="all"||r.status===adminFilter)
+  const rows = adminRows.filter(r=>adminFilter==="all"||rowStatus(r)===adminFilter)
     .sort((a,b)=>(b.updated_at||"").localeCompare(a.updated_at||""));
   if (!rows.length){
     return '<section class="card empty-state">' + icon("inbox") +
@@ -1980,7 +1997,7 @@ function adminTable(){
         '<td class="c-stg">'+esc(stageLabel(r.stage))+"</td>"+
         '<td class="num c-docs">'+marked+"/"+docs.length+"</td>"+
         '<td class="num c-files">'+files+"</td>"+
-        '<td class="c-st">'+statusBadge(r.status)+"</td>"+
+        '<td class="c-st">'+statusBadge(rowStatus(r))+"</td>"+
         '<td class="c-act"><button class="iconbtn" data-review="'+esc(r.id)+'" title="Review" aria-label="Review">'+icon("eye")+"</button></td>"+
       "</tr>";
     }).join("")+"</tbody></table></div></section>";
@@ -2171,6 +2188,11 @@ async function adminRemove(email){
   }
 }
 
+/* The row's status is read off its documents, never off a column that a
+   resubmission resets. Six correct and one new file means one thing to look
+   at, not seven. */
+function rowStatus(r){ return deriveStatus((r && r.docs) || []); }
+
 function deriveStatus(docs){
   const rel = (docs||[]).filter(d=>(d.files||[]).length || d.ready);
   if (!rel.length) return "pending";
@@ -2201,9 +2223,15 @@ async function reviewModal(id){
         '<div><div class="nm">'+esc(d.name)+(changed.indexOf(d.name)>-1?'<span class="nw">new file</span>':"")+
         "</div>"+
         (files?'<div class="files">'+files+"</div>":"")+
-        '<div class="vdrow">'+verdictButtons(d.name, d.verdict||"")+
-          '<input class="vnote" data-note="'+esc(d.name)+'" type="text" placeholder="What is wrong with it?" value="'+esc(note)+'"'+(d.verdict==="wrong"?"":" hidden")+'>'+
-        "</div></div>"+
+        (d.verdict && changed.indexOf(d.name) === -1
+          ? '<div class="vdrow done">'+statusBadge(d.verdict)+
+              (d.verdict === "wrong" && note ? '<span class="vnote-ro">'+esc(note)+'</span>' : "")+
+              '<button class="btn sm ghost" data-reopen="'+esc(d.name)+'">Change</button>'+
+            "</div>"
+          : '<div class="vdrow">'+verdictButtons(d.name, d.verdict||"")+
+              '<input class="vnote" data-note="'+esc(d.name)+'" type="text" placeholder="What is wrong with it?" value="'+esc(note)+'"'+(d.verdict==="wrong"?"":" hidden")+'>'+
+            "</div>")+
+        "</div>"+
       "</div>";
     }).join("")+"</div>"+
     '<div class="field" style="margin-top:16px"><label>Overall note</label>'+
@@ -2251,6 +2279,17 @@ async function reviewModal(id){
   const docByName = (name)=>docs.filter(d=>d.name===name)[0];
 
   el.addEventListener("click", (ev)=>{
+    const rb = ev.target.closest("[data-reopen]");
+    if (rb){
+      const d = docByName(rb.dataset.reopen);
+      const wrap = rb.closest(".vdrow");
+      if (d && wrap){
+        wrap.classList.remove("done");
+        wrap.innerHTML = verdictButtons(d.name, d.verdict||"") +
+          '<input class="vnote" data-note="'+esc(d.name)+'" type="text" placeholder="What is wrong with it?" value="'+esc(d.note||"")+'"'+(d.verdict==="wrong"?"":" hidden")+'>';
+      }
+      return;
+    }
     const b = ev.target.closest("[data-vd]");
     if (!b) return;
     const name = b.dataset.doc, want = b.dataset.vd;
